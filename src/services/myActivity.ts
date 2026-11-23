@@ -1,6 +1,9 @@
 import { demoMyActivity } from '../data/demoMyActivity'
+import type { ApiMyActivitySummary, ApiMyClaim, ApiMyFoundItem } from '../types/activityApi'
 import type { LostReportRequest } from '../types/lostReport'
 import type { FoundReportUpdateRequest, MyActivityMutationResult, MyActivityResult, MyActivitySource } from '../types/myActivity'
+import type { ApiLostItemDetail, ApiLostItemStatus } from '../types/studentApi'
+import { apiRequest } from './apiClient'
 
 export const myActivityService = {
   async getActivity({ mode = 'demo', empty = false }: { mode?: MyActivitySource; empty?: boolean } = {}): Promise<MyActivityResult> {
@@ -28,5 +31,23 @@ export const myActivityService = {
 
   async cancelClaim(_id: string): Promise<MyActivityMutationResult> {
     return { status: 'unavailable' }
+  },
+}
+
+export const myActivityApi = {
+  getSummary(signal?: AbortSignal) {
+    return apiRequest<ApiMyActivitySummary>('/api/me/summary', { signal })
+  },
+
+  listLostItems({ status }: { status?: ApiLostItemStatus } = {}, signal?: AbortSignal) {
+    return apiRequest<readonly ApiLostItemDetail[]>('/api/me/lost-items', { query: { status }, signal })
+  },
+
+  listFoundItems(signal?: AbortSignal) {
+    return apiRequest<readonly ApiMyFoundItem[]>('/api/me/found-items', { signal })
+  },
+
+  listClaims(signal?: AbortSignal) {
+    return apiRequest<readonly ApiMyClaim[]>('/api/me/claims', { signal })
   },
 }

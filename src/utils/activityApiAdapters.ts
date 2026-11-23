@@ -1,0 +1,106 @@
+import { getHandoverPath } from '../app/handoverRoutes'
+import { getMyActivityPath } from '../app/myActivityRoutes'
+import { resolveApiImageUrl } from '../services/config'
+import type { ApiHandover, ApiHandoverReadyRequest, ApiMyActivitySummary, ApiMyClaim, ApiMyFoundItem, ApiNotification, ApiNotificationLink } from '../types/activityApi'
+import type { HandoverReadyInput, HandoverRole } from '../types/handover'
+import { toApiDateTime } from './apiDateTime'
+import { getHandoverReadiness } from './handover'
+import { toFoundItemCard, toUiFoundCategory } from './studentApiAdapters'
+
+export function toMyActivitySummary({ lostItemCount, foundItemCount, claimCount, activeHandoverId }: ApiMyActivitySummary) {
+  return { lostItemCount, foundItemCount, claimCount, activeHandoverId: activeHandoverId === null ? null : String(activeHandoverId) }
+}
+
+export function toMyFoundItemView(item: ApiMyFoundItem) {
+  return {
+    ...toFoundItemCard(item),
+    claimCount: item.claimCount,
+    handoverId: item.handoverId === null ? null : String(item.handoverId),
+  }
+}
+
+export function toMyClaimView({ claimId, status, requestedAt, foundItem, handoverId }: ApiMyClaim) {
+  const foundItemId = String(foundItem.foundItemId)
+  return {
+    id: String(claimId),
+    foundItemId,
+    status,
+    requestedAt: toApiDateTime(requestedAt),
+    item: { id: foundItemId, name: foundItem.itemName, image: resolveApiImageUrl(foundItem.imageUrl) },
+    handoverId: handoverId === null ? null : String(handoverId),
+  }
+}
+
+export function toHandoverReadyRequest(input: HandoverReadyInput): ApiHandoverReadyRequest {
+  if (input.type === 'gps') {
+    if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude)) throw new TypeError('Invalid handover coordinates')
+    return { lat: input.latitude, lng: input.longitude }
+  }
+
+  const buildingId = Number(input.buildingId)
+  if (!/^\d+$/.test(input.buildingId) || !Number.isSafeInteger(buildingId)) throw new TypeError('Invalid API building ID')
+  return { buildingId }
+}
+
+export function toHandoverView(data: ApiHandover) {
+  if (data.myRole !== 'FINDER' && data.myRole !== 'OWNER') throw new TypeError('Invalid handover role')
+
+  const role: HandoverRole = data.myRole === 'FINDER' ? 'finder' : 'owner'
+  const serverNow = toApiDateTime(data.serverNow)
+  const serverNowMs = Date.parse(serverNow)
+  const finderReadyUntil = data.finderReadyUntil === null ? null : toApiDateTime(data.finderReadyUntil)
+  const ownerReadyUntil = data.ownerReadyUntil === null ? null : toApiDateTime(data.ownerReadyUntil)
+
+  return {
+    role,
+    serverNow,
+    handover: {
+      handoverId: String(data.handoverId),
+      status: data.status,
+      claimId: String(data.claimId),
+      claimStatus: data.claimStatus,
+      item: {
+        id: String(data.item.foundItemId),
+        name: data.item.itemName,
+        building: data.item.buildingName,
+        category: toUiFoundCategory(data.item.categoryName),
+        categoryId: data.item.categoryId,
+        categoryName: data.item.categoryName,
+        image: resolveApiImageUrl(data.item.imageUrl),
+        status: data.item.status,
+      },
+      finderReady: data.finderReady,
+      ownerReady: data.ownerReady,
+      finderReadyUntil,
+      ownerReadyUntil,
+      building: data.building === null ? null : { id: String(data.building.buildingId), name: data.building.name },
+      placeSetAt: data.placeSetAt === null ? null : toApiDateTime(data.placeSetAt),
+      completedAt: data.completedAt === null ? null : toApiDateTime(data.completedAt),
+    },
+    remainingSeconds: {
+      finder: data.finderReady ? getHandoverReadiness(finderReadyUntil, serverNowMs).remainingSeconds : 0,
+      owner: data.ownerReady ? getHandoverReadiness(ownerReadyUntil, serverNowMs).remainingSeconds : 0,
+    },
+  }
+}
+
+const notificationLink: Record<ApiNotificationLink['kind'], (id: string) => string> = {
+  HANDOVER: getHandoverPath,
+  CLAIM: () => getMyActivityPath('claims', { account: true }),
+  FOUND_ITEM: () => getMyActivityPath('found', { account: true }),
+}
+
+export function toNotificationView({ notificationId, type, message, isRead, createdAt, link }: ApiNotification) {
+  return {
+    id: String(notificationId),
+    type,
+    message,
+    isRead,
+    createdAt: toApiDateTime(createdAt),
+    link: link === null ? null : {
+      kind: link.kind,
+      id: String(link.id),
+      href: notificationLink[link.kind](String(link.id)),
+    },
+  }
+}
