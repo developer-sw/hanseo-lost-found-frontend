@@ -1,14 +1,24 @@
 import type { MyActivityTab } from '../app/myActivityRoutes'
 import { CATEGORY_LABELS } from '../data/categories'
-import type { MyActivity, MyActivityAction, MyClaim, MyFoundReport, MyLostReport } from '../types/myActivity'
+import { useState } from 'react'
+import type { MyActivityAction, MyClaim, MyFoundReport, MyLostReport } from '../types/myActivity'
+import type { toMyClaimView, toMyFoundItemView } from '../utils/activityApiAdapters'
+import type { toLostItemView } from '../utils/studentApiAdapters'
 import { Icon, type IconName } from './Icon'
 import { KoreanDateTime } from './KoreanDateTime'
 import '../styles/my-activity-lists.css'
 
+export interface ActivityListsData {
+  lostReports: readonly (MyLostReport | ReturnType<typeof toLostItemView>)[]
+  foundReports: readonly (MyFoundReport | ReturnType<typeof toMyFoundItemView>)[]
+  claims: readonly (MyClaim | ReturnType<typeof toMyClaimView>)[]
+}
+
 interface MyActivityListsProps {
-  activity: MyActivity
+  activity: ActivityListsData
+  live?: boolean
   tab: MyActivityTab
-  getLostMatchHref: (report: MyLostReport) => string
+  getLostMatchHref: (report: { id: string }) => string
   getEditHref: (kind: 'lost' | 'found', id: string) => string
   getDetailHref: (kind: 'found' | 'claims', id: string) => string
   getHandoverHref?: (handoverId: string) => string | undefined
@@ -66,13 +76,14 @@ function CardHeading({ name, status }: { name: string; status: ActivityStatus })
 }
 
 function ItemThumbnail({ src, name }: { src: string; name: string }) {
-  return src
-    ? <img className="my-list-card__photo" src={src} alt={`${name} 사진`} loading="lazy" />
+  const [failed, setFailed] = useState<string>()
+  return src && src !== failed
+    ? <img className="my-list-card__photo" src={src} alt={`${name} 사진`} loading="lazy" onError={() => setFailed(src)} />
     : <span className="my-list-card__photo" role="img" aria-label="대표 사진 없음"><Icon name="box" size={26} /></span>
 }
 
 export function MyActivityLists({
-  activity, tab, getLostMatchHref, getEditHref, getDetailHref, getHandoverHref, onAction,
+  activity, live = false, tab, getLostMatchHref, getEditHref, getDetailHref, getHandoverHref, onAction,
 }: MyActivityListsProps) {
   const emptyState = emptyStates[tab]
   const count = tab === 'lost' ? activity.lostReports.length : tab === 'found' ? activity.foundReports.length : activity.claims.length
@@ -96,7 +107,7 @@ export function MyActivityLists({
               <div className="my-list-card__content">
                 <CardHeading name={report.itemName} status={report.status} />
                 <dl className="my-list-card__fields">
-                  <div><dt>카테고리</dt><dd>{CATEGORY_LABELS[report.categoryId]}</dd></div>
+                  <div><dt>카테고리</dt><dd>{'categoryName' in report ? report.categoryName : CATEGORY_LABELS[report.categoryId]}</dd></div>
                   <div><dt>분실 일시</dt><dd><KoreanDateTime value={report.lostAt} /></dd></div>
                   <div><dt>분실 건물</dt><dd>{report.buildingName}{report.locationDetail && ` · ${report.locationDetail}`}</dd></div>
                   <div><dt>등록일</dt><dd><KoreanDateTime value={report.registeredAt} /></dd></div>
@@ -105,19 +116,20 @@ export function MyActivityLists({
               <div className="my-list-card__footer">
                 {report.status === 'CLOSED' && (
                   <div className="my-list-card__notices">
-                    <p className="my-list-card__notice">종료된 신고에서는 새 습득물 후보를 조회할 수 없습니다.</p>
+                    <p className="my-list-card__notice">{live ? '종료된 신고는 수정·삭제하거나 새 신청에 연결할 수 없습니다.' : '종료된 신고에서는 새 습득물 후보를 조회할 수 없습니다.'}</p>
                   </div>
                 )}
                 <div className="my-list-card__actions">
-                  {report.status === 'OPEN' && (
-                    <a className="primary-link" href={getLostMatchHref(report)}>후보 다시 조회</a>
+                  {(report.status === 'OPEN' || live) && (
+                    <a className="primary-link" href={getLostMatchHref(report)}>{report.status === 'OPEN' ? '후보 다시 조회' : '매칭 결과 보기'}</a>
                   )}
-                  <a className="secondary-link" href={getEditHref('lost', report.id)}>수정</a>
-                  <button
-                    className="secondary-link my-list-card__danger"
-                    type="button"
-                    onClick={() => onAction({ kind: 'delete-lost', id: report.id, name: report.itemName })}
-                  >삭제</button>
+                  {(!live || report.status === 'OPEN') && <>
+                    <a className="secondary-link" href={getEditHref('lost', report.id)}>수정</a>
+                    {live && <button type="button" className="secondary-link"
+                      onClick={() => onAction({ kind: 'close-lost', id: report.id, name: report.itemName })}>찾았음</button>}
+                    <button className="secondary-link my-list-card__danger" type="button"
+                      onClick={() => onAction({ kind: 'delete-lost', id: report.id, name: report.itemName })}>삭제</button>
+                  </>}
                 </div>
               </div>
             </article>
@@ -132,7 +144,9 @@ export function MyActivityLists({
       <ul className="my-list">
         {activity.foundReports.map((item) => {
           const isAwaitingPickup = item.status === 'AWAITING_PICKUP'
-          const handoverHref = isAwaitingPickup && item.handoverId ? getHandoverHref?.(item.handoverId) : undefined
+          const locked = live && item.status !== 'STORED'
+          const hasDemoClaims = 'hasClaimRequests' in item && item.hasClaimRequests
+          const handoverHref = (isAwaitingPickup || (live && item.status === 'CLAIMED')) && item.handoverId ? getHandoverHref?.(item.handoverId) : undefined
 
           return (
             <li key={item.id}>
@@ -142,15 +156,16 @@ export function MyActivityLists({
                   <div className="my-list-card__content">
                     <CardHeading name={item.name} status={item.status} />
                     <dl className="my-list-card__fields">
-                      <div><dt>카테고리</dt><dd>{CATEGORY_LABELS[item.category]}</dd></div>
+                      <div><dt>카테고리</dt><dd>{'categoryName' in item ? item.categoryName : CATEGORY_LABELS[item.category]}</dd></div>
                       <div><dt>습득 일시</dt><dd><KoreanDateTime value={item.foundAt} /></dd></div>
                       <div><dt>습득 건물</dt><dd>{item.building}{item.locationDetail && ` · ${item.locationDetail}`}</dd></div>
-                      <div><dt>등록일</dt><dd><KoreanDateTime value={item.registeredAt} /></dd></div>
+                      {'registeredAt' in item && <div><dt>등록일</dt><dd><KoreanDateTime value={item.registeredAt} /></dd></div>}
+                      {'claimCount' in item && <div><dt>대기 신청</dt><dd>{item.claimCount}건</dd></div>}
                     </dl>
                   </div>
                 </div>
                 <div className="my-list-card__footer">
-                  {(isAwaitingPickup || item.hasClaimRequests) && (
+                  {(isAwaitingPickup || hasDemoClaims || locked) && (
                     <div className="my-list-card__notices">
                       {isAwaitingPickup && (
                         <p className="my-list-card__notice my-list-card__notice--handover">
@@ -158,17 +173,18 @@ export function MyActivityLists({
                           {!handoverHref && ' 전달 진행 화면은 준비 중입니다.'}
                         </p>
                       )}
-                      {item.hasClaimRequests && <p className="my-list-card__notice">수령 신청이 있는 습득 신고는 삭제할 수 없습니다.</p>}
+                      {hasDemoClaims && <p className="my-list-card__notice">수령 신청이 있는 습득 신고는 삭제할 수 없습니다.</p>}
+                      {locked && <p className="my-list-card__notice">보관 중인 습득물만 수정하거나 삭제할 수 있습니다.</p>}
                     </div>
                   )}
                   <div className="my-list-card__actions">
-                    {handoverHref && <a className="primary-link" href={handoverHref}>전달 진행 보기</a>}
+                    {handoverHref && <a className="primary-link" href={handoverHref}>{item.status === 'CLAIMED' ? '완료 내역 보기' : '전달 진행 보기'}</a>}
                     <a className="secondary-link" href={getDetailHref('found', item.id)}>상세보기</a>
-                    <a className="secondary-link" href={getEditHref('found', item.id)}>수정</a>
+                    {!locked && <a className="secondary-link" href={getEditHref('found', item.id)}>수정</a>}
                     <button
                       className="secondary-link my-list-card__danger"
                       type="button"
-                      disabled={item.hasClaimRequests}
+                      disabled={hasDemoClaims || locked}
                       onClick={() => onAction({ kind: 'delete-found', id: item.id, name: item.name })}
                     >삭제</button>
                   </div>
@@ -198,7 +214,7 @@ export function MyActivityLists({
                   <CardHeading name={item.name} status={claim.status} />
                   <dl className="my-list-card__fields">
                     <div><dt>신청일</dt><dd><KoreanDateTime value={claim.requestedAt} /></dd></div>
-                    {claim.lostItemId && (
+                    {'lostItemId' in claim && claim.lostItemId && (
                       <div><dt>연결된 분실 신고</dt><dd>{claim.linkedLostItemName ?? '연결된 신고 있음'}</dd></div>
                     )}
                   </dl>

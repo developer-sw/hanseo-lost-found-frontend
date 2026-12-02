@@ -43,12 +43,12 @@ export type MyActivityResult =
 export type FoundReportUpdateRequest = Omit<FoundReportRequest, 'photo'> & { photo?: File }
 
 export interface MyActivityAction {
-  kind: 'delete-lost' | 'delete-found' | 'cancel-claim'
+  kind: 'delete-lost' | 'close-lost' | 'delete-found' | 'cancel-claim'
   id: string
   name: string
 }
 
 export type MyActivityMutationResult = {
   status: 'success' | 'unavailable' | 'sign-in-required' | 'forbidden' | 'not-found' | 'conflict'
-    | 'has-claim-requests' | 'not-pending' | 'error'
+    | 'has-claim-requests' | 'lost-has-claim' | 'lost-closed' | 'item-locked' | 'not-pending' | 'invalid' | 'unknown-result' | 'error'
 }

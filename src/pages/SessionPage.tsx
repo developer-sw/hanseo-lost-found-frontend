@@ -37,11 +37,11 @@ export function sessionPage(path: string, params: URLSearchParams, auth: AuthSta
       <a className="secondary-link" href="/account">계정 확인</a>
     </PendingPage>
   }
-  if (account || path === '/my') {
-    return <PendingPage title={account ? '내 계정' : '내 신고·신청'} message={path === '/my' ? '내 신고·신청 내역 조회는 준비 중입니다.' : '다른 계정을 사용하려면 먼저 로그아웃해 주세요.'}>
+  if (account) {
+    return <PendingPage title="내 계정" message="다른 계정을 사용하려면 먼저 로그아웃해 주세요.">
       <p className="session-user"><strong>{user.name}</strong> · {admin ? '관리자' : '학생'}</p>
       <div className="page-actions">
-        {account && <a className="primary-link" href={admin ? '/admin' : '/my'}>{admin ? '관리자 대시보드' : '마이페이지'}</a>}
+        <a className="primary-link" href={admin ? '/admin' : '/my'}>{admin ? '관리자 대시보드' : '마이페이지'}</a>
         <LogoutButton />
       </div>
     </PendingPage>
@@ -55,7 +55,7 @@ export function sessionPage(path: string, params: URLSearchParams, auth: AuthSta
       </section>
     </AdminWorkspace>
   }
-  if (path === '/report' || path === '/report/lost' || path === '/report/found' || getMatchReportId(path) || audience === 'both') return
+  if (path === '/my' || path === '/report' || path === '/report/lost' || path === '/report/found' || getMatchReportId(path) || audience === 'both') return
   const title = titles[path] ?? (path.startsWith('/found/') ? '습득물 상세' : path.startsWith('/handover/') ? '전달 진행' : '자동 매칭 결과')
   return <PendingPage title={title} message="이 화면의 실제 데이터 연동을 준비하고 있습니다." />
 }

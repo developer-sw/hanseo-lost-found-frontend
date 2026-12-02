@@ -20,7 +20,7 @@ export interface FoundItemNavigation {
 type FoundItemLinkContext =
   | { source: 'search'; params: URLSearchParams }
   | { source: 'match-demo'; scenario: MatchDemoScenario }
-  | { source: 'match'; lostReportId: string }
+  | { source: 'match'; lostReportId: string; openClaim?: boolean }
   | { source: 'my'; tab: MyFoundDetailTab; account?: boolean }
 
 function isPathId(value: string | null): value is string {
@@ -74,7 +74,10 @@ function withSearch(path: string, params: URLSearchParams) {
 }
 
 export function getFoundItemPath(id: string, context?: FoundItemLinkContext) {
-  if (context?.source === 'match') return getMatchedFoundItemPath(id, context.lostReportId)
+  if (context?.source === 'match') {
+    const path = getMatchedFoundItemPath(id, context.lostReportId)
+    return context.openClaim ? `${path}&claim=1` : path
+  }
 
   const path = getMatchedFoundItemPath(id)
   if (context?.source === 'my') {
@@ -91,11 +94,11 @@ export function getFoundItemPath(id: string, context?: FoundItemLinkContext) {
 
 export function getFoundItemNavigation(params: URLSearchParams, apiMode = false): FoundItemNavigation {
   const source = params.get('source')
-  if (!apiMode && source === 'my') {
+  if (source === 'my') {
     const tab = params.get('tab')
     if (tab === 'found' || tab === 'claims') {
       return {
-        backHref: getMyActivityPath(tab, { account: params.get('view') === 'account' }),
+        backHref: getMyActivityPath(tab, { account: !apiMode && params.get('view') === 'account' }),
         backLabel: tab === 'found' ? '내 습득 신고로 돌아가기' : '내 수령 신청으로 돌아가기',
         claimContext: { source: 'search' },
         myTab: tab,

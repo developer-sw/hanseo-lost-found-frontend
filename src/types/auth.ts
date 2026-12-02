@@ -17,7 +17,7 @@ export interface SignupFields extends StudentRegistrationRequest {
 }
 
 export type AuthUser =
-  | { role: 'student'; studentId: string; name?: string }
+  | { role: 'student'; studentId: string; name?: string; department?: string | null }
   | { role: 'admin'; adminId: string; name?: string }
 
 export type AuthState =

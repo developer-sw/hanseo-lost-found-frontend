@@ -12,7 +12,7 @@ import { Icon } from '../components/Icon'
 import { useReadQuery } from '../hooks/useReadQuery'
 import { catalogApi } from '../services/catalog'
 import { readFoundItems } from '../services/foundItems'
-import { handoversApi } from '../services/handovers'
+
 import { myActivityApi } from '../services/myActivity'
 import '../styles/home.css'
 
@@ -39,8 +39,7 @@ function ApiHomePage() {
   const categories = useReadQuery(catalogApi.listCategories)
   const recent = useReadQuery(readRecent, signedIn, auth)
   const summary = useReadQuery(myActivityApi.getSummary, student, auth)
-  const handovers = useReadQuery(handoversApi.listActive, student, auth)
-  const active = handovers.result.status === 'ready' ? handovers.result.data[0]?.handoverId : undefined
+  const active = summary.result.status === 'ready' ? summary.result.data.activeHandoverId : null
   const handoverHref = active ? getHandoverPath(String(active)) : '/guide#handover'
 
   let recentNotice
@@ -71,7 +70,7 @@ function ApiHomePage() {
         </>}
         <li><a className="my-activity__guide" href={handoverHref}><Icon name="users" size={20} /><span>{active ? '진행 중인 전달' : '전달 방법 안내'}</span><Icon name="chevron-right" size={16} /></a></li>
       </ul>
-      {student && handovers.result.status === 'error' && <p role="status">전달 현황을 불러오지 못했습니다. <button type="button" className="secondary-link" onClick={handovers.retry}>다시 시도</button></p>}
+
     </aside>
   )
   return (

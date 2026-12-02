@@ -3,10 +3,12 @@ import type { FoundItemClaimContext } from '../app/foundItemRoutes'
 import { CATEGORY_LABELS } from '../data/categories'
 import { demoClaimReportOptions } from '../data/demoClaimReports'
 import { demoMatchReport } from '../data/demoMatches'
+import { useReadQuery } from '../hooks/useReadQuery'
+import { ApiError } from '../services/apiClient'
 import { claimRequestService } from '../services/claimRequests'
-import type { CreateClaimRequestResult, ListLinkableLostReportsResult } from '../types/claimRequest'
+import type { CreateClaimRequestResult } from '../types/claimRequest'
 import type { FoundItemDetail } from '../types/foundItem'
-import { OWNERSHIP_PROOF_MAX_LENGTH, validateOwnershipProof } from '../utils/claimRequestValidation'
+import { OWNERSHIP_PROOF_MAX_LENGTH, ownershipProofLength, validateOwnershipProof } from '../utils/claimRequestValidation'
 import { Icon } from './Icon'
 import { KoreanDateTime } from './KoreanDateTime'
 import { ReportField } from './ReportField'
@@ -14,7 +16,7 @@ import '../styles/report.css'
 import '../styles/claim-request.css'
 
 interface ClaimRequestDialogProps {
-  item: FoundItemDetail
+  item: Pick<FoundItemDetail, 'id' | 'name' | 'image'> & { category?: FoundItemDetail['category']; categoryName?: string }
   statusBadge: ReactNode
   context: FoundItemClaimContext
   source: 'demo' | 'api'
@@ -30,13 +32,21 @@ const reportMessages = {
   error: '분실 신고를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
 }
 
-const submissionMessages = {
-  unavailable: '수령 신청 API가 아직 연결되지 않았습니다.',
-  'sign-in-required': '학생 계정으로 로그인해 주세요.',
-  forbidden: '이 물품에 수령을 신청할 권한이 없습니다.',
-  'not-found': '신청할 습득물을 찾을 수 없습니다.',
-  conflict: '이미 신청한 물품이거나 신청 가능한 상태가 변경되었습니다.',
-  error: '수령 신청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+const claimErrors: Record<string, string> = {
+  CLAIM_OWN_ITEM: '본인이 등록한 습득물에는 신청할 수 없습니다.',
+  CLAIM_DUPLICATE: '이미 신청한 물품입니다. 거절·취소 뒤에도 다시 신청할 수 없습니다.',
+  CLAIM_CLOSED: '이 물품의 수령 신청이 마감되었습니다.',
+  LOST_ITEM_INVALID: '연결할 분실 신고가 본인의 진행 중 신고인지 확인해 주세요.',
+}
+
+function describeSubmissionError(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.code && Object.hasOwn(claimErrors, error.code)) return { message: claimErrors[error.code], refresh: true }
+    if (error.status === 400) return { message: '소유 증빙과 연결한 분실 신고를 확인해 주세요.', refresh: false }
+    if (error.status === 403) return { message: '이 물품에 수령을 신청할 권한이 없습니다.', refresh: true }
+    if (error.status === 404) return { message: '신청할 습득물을 찾을 수 없습니다.', refresh: true }
+  }
+  return { message: '신청 결과를 확인하지 못했습니다. 이미 저장됐을 수 있으니 내 수령 신청이나 습득물 상세를 확인해 주세요.', refresh: true }
 }
 
 export function ClaimRequestDialog({ item, statusBadge, context, source, onClose, onCreated }: ClaimRequestDialogProps) {
@@ -48,14 +58,16 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
   const [proof, setProof] = useState('')
   const [proofError, setProofError] = useState('')
   const [selectedReportKey, setSelectedReportKey] = useState('')
-  const [reports, setReports] = useState<ListLinkableLostReportsResult | { status: 'loading' }>({ status: 'loading' })
+  const pending = useRef(false)
+  const [refreshNeeded, setRefreshNeeded] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isPreview, setIsPreview] = useState(false)
   const [failedImage, setFailedImage] = useState<string>()
 
   const isDemo = source === 'demo' || context.source === 'match-demo'
-  const verifiedReports = !isDemo && reports.status === 'ready' ? reports.reports.filter(({ status }) => status === 'OPEN') : []
+  const { result: reports, retry: retryReports } = useReadQuery(claimRequestService.listLinkableLostReports, !isDemo)
+  const verifiedReports = reports.status === 'ready' ? reports.data.reports : []
   const options = isDemo
     ? demoClaimReportOptions
     : verifiedReports.map((report) => ({ key: report.lostItemId, report }))
@@ -65,10 +77,11 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
   const linkedReport = context.source === 'match-demo' ? demoMatchReport
     : context.source === 'search' ? options.find(({ key }) => key === selectedReportKey)?.report
     : verifiedReport
-  const isMatchUnverified = !isDemo && context.source === 'match' && !verifiedReport
+  const linkUnverified = !isDemo && (context.source === 'match' || Boolean(selectedReportKey)) && !verifiedReport
   const reportStateMessage = reports.status === 'ready'
     ? '본인의 진행 중인 분실 신고로 확인되지 않았습니다.'
-    : reportMessages[reports.status]
+    : reports.status === 'error' && reports.error instanceof ApiError && reports.error.status === 403
+      ? reportMessages.forbidden : reportMessages[reports.status]
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -94,17 +107,7 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
     }
   }, [])
 
-  useEffect(() => {
-    if (isDemo) return
 
-    let active = true
-    claimRequestService.listLinkableLostReports().then(
-      (result) => { if (active) setReports(result) },
-      () => { if (active) setReports({ status: 'error' }) },
-    )
-
-    return () => { active = false }
-  }, [isDemo])
 
   function closeDialog() {
     dialogRef.current?.close()
@@ -127,9 +130,9 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isSubmitting || isMatchUnverified) return
+    if (pending.current || linkUnverified || refreshNeeded) return
 
-    const validation = validateOwnershipProof(proof)
+    const validation = validateOwnershipProof(proof, !isDemo)
     setSubmitError('')
     if (validation.status === 'invalid') {
       setProofError(validation.message)
@@ -144,6 +147,7 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
       return
     }
 
+    pending.current = true
     setIsSubmitting(true)
     try {
       const result = await claimRequestService.create({
@@ -152,15 +156,15 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
         ownershipProof: validation.ownershipProof,
       })
       if (!dialogRef.current?.open) return
-      if (result.status === 'created') {
-        closeDialog()
-        onCreated?.(result)
-      } else {
-        setSubmitError(submissionMessages[result.status])
+      onCreated?.(result)
+    } catch (error) {
+      if (dialogRef.current?.open) {
+        const feedback = describeSubmissionError(error)
+        setSubmitError(feedback.message)
+        setRefreshNeeded(feedback.refresh)
       }
-    } catch {
-      if (dialogRef.current?.open) setSubmitError(submissionMessages.error)
     } finally {
+      pending.current = false
       if (dialogRef.current?.open) setIsSubmitting(false)
     }
   }
@@ -179,12 +183,13 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
       aria-labelledby={`${dialogId}-title`}
       aria-describedby={`${dialogId}-description`}
       onClose={onClose}
+      onCancel={(event) => { if (pending.current) event.preventDefault() }}
       onKeyDown={keepTabFocus}
     >
       <div className="claim-dialog__shell">
         <header className="claim-dialog__header">
           <h2 id={`${dialogId}-title`}>수령 신청</h2>
-          <button className="claim-dialog__close" type="button" ref={closeButtonRef} aria-label="수령 신청 닫기" onClick={closeDialog}>
+          <button className="claim-dialog__close" type="button" ref={closeButtonRef} aria-label="수령 신청 닫기" onClick={closeDialog} disabled={isSubmitting}>
             <Icon name="x" size={22} />
           </button>
         </header>
@@ -202,7 +207,7 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
             )}
             <div className="claim-dialog__item">
               <strong>{item.name}</strong>
-              <p>{CATEGORY_LABELS[item.category]}</p>
+              <p>{item.categoryName ?? (item.category && CATEGORY_LABELS[item.category])}</p>
               {statusBadge}
             </div>
           </div>
@@ -234,16 +239,17 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
                         ref={proofRef}
                         name="ownershipProof"
                         value={proof}
+                        readOnly={isSubmitting}
                         rows={4}
                         placeholder="예: 이어폰 충전 케이스 안쪽에 작은 흠집이 있어요."
                         aria-describedby={`${control['aria-describedby']} ${dialogId}-proof-count`}
                         onChange={(event) => {
                           setProof(event.currentTarget.value)
                           setProofError('')
-                          setSubmitError('')
+                          if (!refreshNeeded) setSubmitError('')
                         }}
                       />
-                      <p className="claim-dialog__count" id={`${dialogId}-proof-count`}>{[...proof].length}/{OWNERSHIP_PROOF_MAX_LENGTH}자</p>
+                      <p className="claim-dialog__count" id={`${dialogId}-proof-count`}>{ownershipProofLength(proof, !isDemo)}/{OWNERSHIP_PROOF_MAX_LENGTH}자</p>
                     </>
                   )}
                 </ReportField>
@@ -254,9 +260,10 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
                       <select
                         {...control}
                         value={selectedReportKey}
+                        disabled={isSubmitting || (!isDemo && reports.status !== 'ready')}
                         onChange={(event) => {
                           setSelectedReportKey(event.currentTarget.value)
-                          setSubmitError('')
+                          if (!refreshNeeded) setSubmitError('')
                         }}
                       >
                         <option value="">연결하지 않음</option>
@@ -280,6 +287,7 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
                     </div>
                   </div>
                 )}
+                {!isDemo && reports.status === 'error' && <button type="button" className="secondary-link" onClick={retryReports}>신고 목록 다시 시도</button>}
               </div>
 
               <aside className="claim-dialog__notice">
@@ -289,6 +297,10 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
               </aside>
               <div role="status" aria-atomic="true">
                 {submitError && <p className="claim-dialog__notice claim-dialog__notice--error">{submitError}</p>}
+                {refreshNeeded && <div className="page-actions">
+                  <a className="secondary-link" href="/my?tab=claims">내 수령 신청 확인</a>
+                  <button type="button" className="secondary-link" onClick={() => window.location.reload()}>상세 다시 조회</button>
+                </div>}
               </div>
             </form>
           )}
@@ -309,9 +321,9 @@ export function ClaimRequestDialog({ item, statusBadge, context, source, onClose
             </>
           ) : (
             <>
-              <button className="secondary-link" type="button" onClick={closeDialog}>취소</button>
-              <button className="primary-link" type="submit" form={`${dialogId}-form`} disabled={isSubmitting || isMatchUnverified}>
-                {isSubmitting ? '신청 내용 확인 중' : '수령 신청하기'}
+              <button className="secondary-link" type="button" onClick={closeDialog} disabled={isSubmitting}>취소</button>
+              <button className="primary-link" type="submit" form={`${dialogId}-form`} disabled={isSubmitting || linkUnverified || refreshNeeded}>
+                {isSubmitting ? '신청 중…' : '수령 신청하기'}
               </button>
             </>
           )}

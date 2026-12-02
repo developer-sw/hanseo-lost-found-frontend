@@ -1,5 +1,36 @@
 # API v1.9 프론트엔드 연동 기록
 
+## I6 · 수령 신청(S8)과 마이페이지(S9)
+
+프론트엔드 기준은 `f0fe83c67fd164a200ffdd00a4016522e887818f`, 백엔드 기준은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. [API v1.9](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [신청 처리](https://github.com/benerd03/HS-Lost-Find-Back/tree/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/claim) · [마이페이지 DTO](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/mypage/MyPageService.java)
+
+| 요청 | 화면 동작 |
+| --- | --- |
+| POST `/api/found-items/{id}/claims` | S4 또는 S7에서 같은 S8 모달로 진입. 서버가 반환한 신청 ID로 S9의 내 신청을 조회 |
+| GET `/api/me/lost-items?status=OPEN` | 학생 본인의 진행 중인 신고만 연결. S4에서 받은 ID가 이 목록에 있을 때 자동 연결 |
+| GET `/api/me/summary`, `/api/me/lost-items`, `/api/me/found-items`, `/api/me/claims` | 계정 정보와 함께 서버 집계 및 활성 탭을 조회. 변경 성공 시 현재 탭과 집계 갱신 |
+| GET·PUT·DELETE `/api/lost-items/{id}`, PATCH `/api/lost-items/{id}/close`, GET `/api/lost-items/{id}/matches` | 본인 신고 조회·수정·삭제·종료 및 매칭 결과 보기 |
+| GET·PUT·DELETE `/api/found-items/{id}` | 상세·수정·삭제. 수정 때 교체 사진만 multipart의 `image`로 전송 |
+| PATCH `/api/claims/{id}/cancel` | 본인의 대기 중인 신청 취소. 목록 및 집계를 서버에서 재조회 |
+
+S8은 앞뒤 공백을 정리한 증빙을 Java와 동일한 UTF-16 기준 최대 1,000자로 검사한다. 미연결 신청은 `lostItemId`를 생략한다. 연결된 신고가 유효하지 않으면 제출을 막고 이유를 표시한다. 201 응답을 받은 신청은 마이페이지에서 확인한다. 네트워크 오류나 상태 충돌이 나면 증빙을 모달에 유지하고 최신 내역이나 상세를 확인하도록 안내한다.
+
+S9의 습득물 목록에는 대기 신청 건수가 있으며 등록일과 수정용 카테고리·건물 ID는 상세에서 제공된다. 신청 목록은 물품 ID·이름·사진과 신청 상태·시각·전달 ID만 제공한다. 실제 모드의 목록은 연결된 분실 신고나 증빙을 표시하지 않는다. 습득물이 삭제돼도 과거 신청 정보가 남을 수 있으며 상세가 404면 기존 안내를 표시한다. S9에서 연결 신고 요약, 신청 물품의 카테고리 및 삭제 여부를 추가할지는 백엔드와 협의한다. 습득물의 등록 시각과 편집용 ID는 필요한 화면에서 상세를 조회하며, 소유 증빙은 수령 신청 POST의 본문으로만 전송한다.
+
+본인의 OPEN 분실 신고는 수정·종료할 수 있다. 삭제 가능 여부는 진행 중인 연결 신청을 확인하는 서버 판단을 따른다. CLOSED 신고는 수정·삭제 및 새 신청 연결이 제한되며 작성자는 S4 매칭 결과를 볼 수 있다. STORED 습득물은 수정·삭제할 수 있으며, PENDING 신청만 취소할 수 있다. 홈의 진행 중 전달과 S9의 전달 링크는 실제 서버 ID로 S10 준비 안내에 진입한다.
+
+| 환경 | 확인 범위 |
+| --- | --- |
+| 격리 Spring Boot·H2·Chrome | 학생 A·B의 신청이 각각 201로 저장됐으며 서로 다른 신청 ID를 받았다. 습득물 상태·대기 건수는 `STORED` 0 → `CLAIM_REQUESTED` 1 → `CLAIM_REQUESTED` 2 → `CLAIM_REQUESTED` 1 → `STORED` 0으로 바뀌었다. 두 신청 모두 `CANCELLED`로 남았고 목록과 요약의 재조회도 확인했다. 같은 학생의 중복·취소 후 재신청은 409였다. |
+| 격리 환경 · 신고 및 권한 | 분실 신고 수정·매칭 재조회, 연결 신청에 따른 삭제 제한, 종료 후 기존 신청 유지와 수정·삭제 제한, 독립 신고 삭제를 확인했다. 습득물 수정은 기존 사진 유지와 교체를 모두 통과했다. 최종 삭제 뒤 홈·검색·매칭에서 빠졌고 상세는 404, 과거 신청은 계속 표시됐다. 비로그인·관리자 접근 제한, 타인 신고·취소 403 및 다른 탭의 데이터 제거를 확인했다. |
+| 공유 서버 · GET | 카테고리 200과 비로그인 `/api/me/claims`의 401을 확인했다. |
+| 모의 API · Chrome | 독립 목록 오류·재시도와 빈 목록, 서버 집계·전달 ID, 잘못된 신고 연결 제한, 일반 검색에서 OPEN 신고 선택, 연결 중단 및 중복 오류 후 재전송 제한, 세션 만료를 확인했다. |
+| 정적·회귀 | `npm run dev`, demo·api 빌드, 린트, 기존 22건과 I6 6건의 자동화 테스트를 확인했다. Chrome 375·390·430·768·1440px에서 수령 신청, 신청/신고 목록, 수정 및 확인 모달을 확인했다. 1440·390px에서 S1~S10·A1~A4 주요 데모와 습득물 수정 미리보기를 확인했다. |
+
+최종 검토에서 모의 빈 목록의 집계와 목록을 일치시켰다. 정상 빈 목록은 집계 0·0·0과 함께 확인했다. 독립적인 목록 오류 검증에서는 집계 3·4·7을 유지하고 503 오류를 표시했으며, 재시도 후 서버 모의 응답의 신청 7건이 표시됐다. 실제 모드의 집계는 `GET /api/me/summary`를 사용한다.
+
+I7은 관리자 심사·주인 확정, I8은 전달 진행, I9는 알림 연동이다. 주인 확정 이후의 상태 전이는 I7·I8 통합 검증에서 확인한다. I10의 발표용 실기기 검증에는 스마트폰 키보드, 사진 보관함 선택, HEIC 안내를 포함한다. 공유 MySQL의 신청·취소·수정·삭제는 팀이 합의한 테스트 계정과 데이터로 검증한다.
+
 ## I5 · 습득물 등록(S5)와 사진 업로드
 
 프론트엔드 기준은 `808d2113de89253584e2815bd14a170059502fa6`, 백엔드 기준은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. [API v1.9](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [등록 서비스](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/founditem/FoundItemService.java) · [ImageStorage](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/common/file/ImageStorage.java)
@@ -20,7 +51,7 @@
 
 최종 검토에서 `npm run dev`, demo·api 빌드, 린트, 자동화 테스트 22건, Git diff 공백 검사를 통과했다. Chrome 1440·390px에서 S1~S10·A1~A4 주요 시연과 마이페이지의 습득물 수정 미리보기를 재확인했다.
 
-공유 MySQL과 발표용 저장 경로에서의 등록 검증은 팀 합의 후 진행한다. 물리 스마트폰의 사진 보관함 선택과 HEIC 안내는 I10 검증 대상이다. I6에서 습득물 수정·삭제, 수령 신청, 마이페이지를 연결할 때 ‘내 습득 신고’에서 신규 물품을 찾는 흐름을 확인한다.
+공유 MySQL과 발표용 저장 경로에서의 등록 검증은 팀 합의 후 진행한다. 물리 스마트폰의 사진 보관함 선택과 HEIC 안내는 I10 검증 대상이다. I6에서 습득물 수정·삭제, 수령 신청과 마이페이지를 연결하고 ‘내 습득 신고’에 신규 물품이 표시되는 것을 검증했다.
 
 ## I4 · 분실 신고(S3)와 자동 매칭(S4)
 
@@ -93,7 +124,7 @@ S3는 물품명 100자, 세부 위치 100자, 설명 1,000자를 검사한다. �
 
 공유 DB에서 로그인·로그아웃과 조회를 검증했다. 실제 신규 가입, 30분 만료, 발표용 스마트폰에서의 쿠키 왕복은 I2에서 이월한다. 이미 신청한 물품·수령대기·수령완료 화면 및 진행 중 전달 링크는 모의 환경으로 검증했다.
 
-이후 I4에서 분실 신고·자동 매칭을 연결했다. S7의 실제 수령 신청 제출은 I6에서 연동한다.
+이후 I4에서 분실 신고·자동 매칭을 연결했고 I6에서 S7의 실제 수령 신청 제출을 연결했다.
 
 I2·I3는 App.tsx, HomePage.tsx, studentApiAdapters.ts, package.json, README.md와 이 문서를 함께 변경했다. SessionPage.tsx는 I2의 접근 제어에서 S6·S7 조회로 이어진다.
 

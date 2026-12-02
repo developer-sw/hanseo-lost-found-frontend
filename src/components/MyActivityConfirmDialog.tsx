@@ -4,16 +4,18 @@ import { getMyActivityMutationFeedback } from '../utils/myActivityFeedback'
 
 const actionCopy = {
   'delete-lost': { question: '이 분실 신고를 삭제하시겠습니까?', confirm: '삭제 확인' },
+  'close-lost': { question: '분실 신고를 종료하시겠습니까?', confirm: '종료 확인' },
   'delete-found': { question: '이 습득 신고를 삭제하시겠습니까?', confirm: '삭제 확인' },
   'cancel-claim': { question: '수령 신청을 취소하시겠습니까?', confirm: '신청 취소 확인' },
 }
 
-export function MyActivityConfirmDialog({ action, demo, onConfirm, onClose, onUpdated }: {
+export function MyActivityConfirmDialog({ action, demo, onConfirm, onClose, onUpdated, onRefresh }: {
   action: MyActivityAction
   demo: boolean
   onConfirm: () => Promise<MyActivityMutationResult>
   onClose: () => void
   onUpdated: () => void
+  onRefresh?: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const dismiss = useRef<HTMLButtonElement>(null)
@@ -48,10 +50,10 @@ export function MyActivityConfirmDialog({ action, demo, onConfirm, onClose, onUp
 
     try {
       const result = await onConfirm()
-      if (result.status === 'success') {
-        dialog.current?.close()
+      if (result.status === 'success' && dialog.current?.open) {
+        if (demo) dialog.current.close()
         onUpdated()
-      } else if (dialog.current?.open) {
+      } else if (result.status !== 'success' && dialog.current?.open) {
         setFeedback(demo && result.status === 'unavailable'
           ? '데모 모드입니다. 목록은 그대로이며 서버에 변경사항이 반영되지 않았습니다.'
           : getMyActivityMutationFeedback(result.status))
@@ -66,14 +68,16 @@ export function MyActivityConfirmDialog({ action, demo, onConfirm, onClose, onUp
   }
 
   return (
-    <dialog className="my-activity-confirm" ref={dialog} aria-labelledby="my-activity-confirm-title" aria-describedby="my-activity-confirm-item" onClose={onClose} onKeyDown={keepTabFocus}>
+    <dialog className="my-activity-confirm" ref={dialog} aria-labelledby="my-activity-confirm-title" aria-describedby="my-activity-confirm-item" onClose={onClose} onKeyDown={keepTabFocus} onCancel={(event) => { if (submitting.current) event.preventDefault() }}>
       <h2 id="my-activity-confirm-title">{question}</h2>
       <p id="my-activity-confirm-item" className="my-activity-confirm__item">{action.name}</p>
-      {action.kind === 'cancel-claim' && <p>취소하더라도 신청 내역은 남습니다.</p>}
+      {action.kind === 'cancel-claim' && <p>수령 신청을 취소하면 동일한 습득물에 다시 신청할 수 없습니다.</p>}
+      {action.kind === 'close-lost' && <p>종료하면 이 신고를 수정하거나 삭제할 수 없습니다. 연결된 수령 신청은 유지됩니다.</p>}
       <div className="my-activity-confirm__feedback" role="status">{feedback && <p>{feedback}</p>}</div>
       <div className="my-activity-confirm__actions">
-        <button className="secondary-link" ref={dismiss} type="button" onClick={() => dialog.current?.close()}>{feedback ? '닫기' : '돌아가기'}</button>
-        {(!demo || !feedback) && (
+        <button className="secondary-link" ref={dismiss} type="button" disabled={busy} onClick={() => dialog.current?.close()}>{feedback ? '닫기' : '돌아가기'}</button>
+        {feedback && onRefresh && <button className="secondary-link" ref={confirm} type="button" onClick={onRefresh}>목록 다시 조회</button>}
+        {!feedback && (
           <button className="primary-link my-activity-confirm__confirm" ref={confirm} type="button" disabled={busy} onClick={() => void applyAction()}>
             {busy ? '처리 중…' : confirmLabel}
           </button>

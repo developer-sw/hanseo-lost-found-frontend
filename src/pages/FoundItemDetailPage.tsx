@@ -83,13 +83,14 @@ function StatusBadge({ status }: { status: FoundItemStatus }) {
   )
 }
 
-function DetailContent({ detail, navigation, role }: {
+function DetailContent({ detail, navigation, role, openClaimOnEntry }: {
   detail: ReadyDetail
   navigation: DetailNavigation
   role?: AuthRole
+  openClaimOnEntry: boolean
 }) {
   const { item, source } = detail
-  const [claimOpen, setClaimOpen] = useState(false)
+  const [claimOpen, setClaimOpen] = useState(openClaimOnEntry)
   const claimTrigger = useRef<HTMLButtonElement>(null)
   const unavailable = getClaimUnavailable(detail, navigation, role)
 
@@ -140,26 +141,24 @@ function DetailContent({ detail, navigation, role }: {
             ref={claimTrigger}
             type="button"
             className="primary-link"
-            aria-haspopup={source === 'demo' ? 'dialog' : undefined}
-            aria-expanded={source === 'api' && !unavailable ? claimOpen : undefined}
+            aria-haspopup="dialog"
             aria-describedby={unavailable ? 'found-detail-claim-blocked' : undefined}
             disabled={Boolean(unavailable)}
             onClick={() => setClaimOpen((open) => !open)}
           >
-            <Icon name="clipboard" size={19} />{source === 'api' && !unavailable ? '수령 신청 안내' : '수령 신청하기'}
+            <Icon name="clipboard" size={19} />수령 신청하기
           </button>
           {unavailable && <p id="found-detail-claim-blocked">{unavailable}</p>}
         </div>
 
-        {source === 'api' && claimOpen && !unavailable && <p role="status">이 물품은 신청 가능한 상태입니다. 증빙 제출 화면을 준비하고 있습니다.</p>}
-        {detail.source === 'demo' && claimOpen && !unavailable && (
+        {claimOpen && !unavailable && (
           <ClaimRequestDialog
             item={detail.item}
             source={source}
             context={navigation.claimContext}
             statusBadge={<StatusBadge status={item.status} />}
             onClose={closeClaim}
-            onCreated={() => window.location.assign('/my?tab=claims')}
+            onCreated={({ claimRequestId }) => window.location.assign('/my?' + new URLSearchParams({ tab: 'claims', created: claimRequestId }))}
           />
         )}
       </div>
@@ -233,7 +232,12 @@ export function FoundItemDetailPage({ itemId, params, registered }: {
           {view.source === 'demo' && (
             <p className="found-detail__demo"><Icon name="info" size={17} />데모 모드 · 예시 습득물 정보입니다.</p>
           )}
-          <DetailContent detail={view} navigation={navigation} role={auth.status === 'authenticated' ? auth.user.role : undefined} />
+          <DetailContent
+            detail={view}
+            navigation={navigation}
+            role={auth.status === 'authenticated' ? auth.user.role : undefined}
+            openClaimOnEntry={liveAuth && navigation.claimContext.source === 'match' && params.get('claim') === '1'}
+          />
         </>
       ) : <DetailNotice status={view.status} onRetry={retry} registered={registered} />}
     </main>

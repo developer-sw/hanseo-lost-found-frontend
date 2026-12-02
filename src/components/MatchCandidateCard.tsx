@@ -11,6 +11,7 @@ interface MatchCandidateCardProps {
   candidate: MatchResultContent['candidates'][number]
   rank: number
   reportId?: string
+  canLinkReport?: boolean
   demoScenario?: MatchDemoScenario
 }
 
@@ -22,7 +23,7 @@ const claimStatus: Record<ApiMatchCandidate['claimEligibility'], string> = {
   cancelled: '취소 이력 있음',
 }
 
-export function MatchCandidateCard({ candidate, rank, reportId, demoScenario }: MatchCandidateCardProps) {
+export function MatchCandidateCard({ candidate, rank, reportId, canLinkReport, demoScenario }: MatchCandidateCardProps) {
   const headingId = useId()
   const [failedImage, setFailedImage] = useState<string>()
   const { name, image, building, locationDetail, foundAt, score, reasons } = candidate
@@ -33,6 +34,8 @@ export function MatchCandidateCard({ candidate, rank, reportId, demoScenario }: 
   const detailHref = demoScenario
     ? getFoundItemPath(candidate.id, { source: 'match-demo', scenario: demoScenario })
     : getFoundItemPath(candidate.id, reportId ? { source: 'match', lostReportId: reportId } : undefined)
+  const claimHref = canLinkReport && reportId && 'claimEligibility' in candidate && candidate.claimEligibility.canClaim
+    ? getFoundItemPath(candidate.id, { source: 'match', lostReportId: reportId, openClaim: true }) : undefined
 
   return (
     <article className="match-candidate" aria-labelledby={headingId}>
@@ -77,8 +80,9 @@ export function MatchCandidateCard({ candidate, rank, reportId, demoScenario }: 
         <a className="primary-link" href={detailHref} aria-describedby={headingId}>
           상세보기 <Icon name="arrow-right" size={16} />
         </a>
-        {eligibility
-          ? <span className="secondary-link match-candidate__claim">{eligibility}</span>
+        {claimHref
+          ? <a className="secondary-link" href={claimHref}>수령 신청</a>
+          : eligibility ? <span className="secondary-link match-candidate__claim">{eligibility}</span>
           : <button className="secondary-link match-candidate__claim" type="button" disabled>수령 신청 <span>준비 중</span></button>}
       </div>
     </article>

@@ -4,12 +4,13 @@ import { CATEGORY_LABELS } from '../data/categories'
 import type { ReportCatalog } from '../services/catalog'
 import { foundReportService, foundReportSubmissionError } from '../services/foundReports'
 import type { FoundReportFields } from '../types/foundReport'
+import type { ApiFoundItemUpdateRequest } from '../types/studentApi'
 import type { FoundReportUpdateRequest, MyActivityMutationResult, MyFoundReport } from '../types/myActivity'
 import {
   FOUND_ITEM_DESCRIPTION_MAX_LENGTH, FOUND_ITEM_NAME_MAX_LENGTH, LOCATION_DETAIL_MAX_LENGTH,
-  validateApiFoundReport, validateFoundReport, type FoundReportErrors,
+  validateApiFoundReport, validateApiFoundReportUpdate, validateFoundReport, type FoundReportErrors,
 } from '../utils/foundReportValidation'
-import { getMyActivityMutationFeedback } from '../utils/myActivityFeedback'
+import { getMyActivityMutationFeedback, toActivityMutationFailure } from '../utils/myActivityFeedback'
 import { formatKoreanDateTimeInput } from '../utils/reportDateTime'
 import { FoundPhotoField, type FoundPhotoSelection } from './FoundPhotoField'
 import { KoreanDateTime } from './KoreanDateTime'
@@ -17,6 +18,12 @@ import { ReportActions } from './ReportActions'
 import { ReportField } from './ReportField'
 
 interface FoundReportFormProps {
+  apiEdit?: {
+    initial: Pick<MyFoundReport, 'name' | 'foundAt' | 'locationDetail' | 'description' | 'image'> & { categoryId: number; buildingId: number }
+    catalog: ReportCatalog
+    onSave: (request: ApiFoundItemUpdateRequest) => Promise<unknown>
+    returnHref: string
+  }
   registration?: { catalog: ReportCatalog; onCreated: (id: number) => void }
   edit?: {
     initial: MyFoundReport
@@ -31,9 +38,11 @@ const fieldOrder: (keyof FoundReportFields)[] = [
   'itemName', 'categoryId', 'foundAt', 'buildingId', 'locationDetail', 'photo', 'description',
 ]
 
-export function FoundReportForm({ edit, registration }: FoundReportFormProps = {}) {
-  const initial = edit?.initial
-  const returnHref = edit?.returnHref ?? '/my?tab=found'
+export function FoundReportForm({ edit, registration, apiEdit }: FoundReportFormProps = {}) {
+  const initial = apiEdit?.initial ?? edit?.initial
+  const catalog = apiEdit?.catalog ?? registration?.catalog
+  const [mustReload, setMustReload] = useState(false)
+  const returnHref = apiEdit?.returnHref ?? edit?.returnHref ?? '/my?tab=found'
   const existingPhoto = initial?.image?.trim() || undefined
   const [photo, setPhoto] = useState<FoundPhotoSelection>({ status: 'empty' })
   const [errors, setErrors] = useState<FoundReportErrors>({})
@@ -45,9 +54,9 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
   const pending = useRef(false)
   const currentPhoto = useRef(photo)
   const reviewTitleRef = useRef<HTMLHeadingElement>(null)
-  const categories = registration?.catalog.categories.map(({ categoryId, name }) => ({ id: String(categoryId), name }))
+  const categories = catalog?.categories.map(({ categoryId, name }) => ({ id: String(categoryId), name }))
     ?? Object.entries(CATEGORY_LABELS).map(([id, name]) => ({ id, name }))
-  const buildings = registration?.catalog.buildings.map(({ buildingId, name }) => ({ id: String(buildingId), name }))
+  const buildings = catalog?.buildings.map(({ buildingId, name }) => ({ id: String(buildingId), name }))
     ?? campusBuildings
 
   function clearFieldFeedback(field: keyof FoundReportFields) {
@@ -65,7 +74,7 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const photo = currentPhoto.current
-    if (pending.current || photo.status === 'checking') return
+    if (pending.current || mustReload || photo.status === 'checking') return
 
     const form = event.currentTarget
     const data = new FormData(form)
@@ -81,8 +90,9 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
       description: read('description'),
       photo: photo.status === 'ready' ? photo.file : null,
     }
-    const validation = registration
-      ? { mode: 'api' as const, ...validateApiFoundReport(fields, registration.catalog, now) }
+    const validation = apiEdit
+      ? { mode: 'edit' as const, ...validateApiFoundReportUpdate(fields, apiEdit.catalog, now, photo.status === 'empty') }
+      : registration ? { mode: 'api' as const, ...validateApiFoundReport(fields, registration.catalog, now) }
       : { mode: 'demo' as const, ...validateFoundReport(fields, now, retainsPhoto) }
 
     setPreview(null)
@@ -114,6 +124,11 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
         registration.onCreated(await foundReportService.create(validation.request))
         return
       }
+      if (validation.mode === 'edit' && apiEdit) {
+        await apiEdit.onSave(validation.request)
+        window.location.assign(returnHref)
+        return
+      }
       if (validation.mode !== 'demo') return
       if (edit) {
         const result = await edit.onSave(validation.request)
@@ -134,7 +149,11 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
         : '데모 미리보기입니다. 입력 정보와 사진은 서버에 저장되지 않았습니다.')
       requestAnimationFrame(() => reviewTitleRef.current?.focus())
     } catch (error) {
-      if (registration) {
+      const status = apiEdit ? toActivityMutationFailure(error) : undefined
+      if (status && status !== 'invalid') {
+        setFeedback(getMyActivityMutationFeedback(status))
+        setMustReload(true)
+      } else if (catalog) {
         const { field, message } = foundReportSubmissionError(error)
         if (field) {
           setErrors({ [field]: message })
@@ -161,15 +180,15 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
   const previewRetainedPhoto = preview && !preview.photo && photo.status === 'empty' && existingPhoto
 
   return (
-    <form className="report-form" method="post" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting || photo.status === 'checking'} aria-describedby={edit ? edit.noticeId : 'found-report-notice'}>
+    <form className="report-form" method="post" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting || photo.status === 'checking'} aria-describedby={apiEdit ? 'my-edit-notice' : edit ? edit.noticeId : 'found-report-notice'}>
       <div className="report-fields">
-        <ReportField id="found-item-name" label="물품명" error={errors.itemName} hint={registration ? `최대 ${FOUND_ITEM_NAME_MAX_LENGTH}자` : undefined} className="report-field--wide" required>
+        <ReportField id="found-item-name" label="물품명" error={errors.itemName} hint={catalog ? `최대 ${FOUND_ITEM_NAME_MAX_LENGTH}자` : undefined} className="report-field--wide" required>
           {(control) => <input {...control} name="itemName" type="text" defaultValue={initial?.name} placeholder="예: 에어팟 프로, 검정색 지갑, 학생증" onChange={() => clearFieldFeedback('itemName')} />}
         </ReportField>
 
         <ReportField id="found-category" label="카테고리" error={errors.categoryId} required>
           {(control) => (
-            <select {...control} name="categoryId" defaultValue={initial?.category ?? ''} onChange={() => clearFieldFeedback('categoryId')}>
+            <select {...control} name="categoryId" defaultValue={apiEdit?.initial.categoryId ?? edit?.initial.category ?? ''} onChange={() => clearFieldFeedback('categoryId')}>
               <option value="">카테고리 선택</option>
               {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
@@ -215,19 +234,19 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
               placeholder="예: 학생회관 1층 입구, 도서관 3층 열람실"
               onChange={(event) => {
                 const value = event.currentTarget.value
-                setLocationDetailLength(registration ? value.trim().length : [...value].length)
+                setLocationDetailLength(catalog ? value.trim().length : [...value].length)
                 clearFieldFeedback('locationDetail')
               }}
             />
           )}
         </ReportField>
 
-        <FoundPhotoField selection={photo} onSelectionChange={handlePhotoChange} error={errors.photo} existingPhoto={existingPhoto} apiMode={Boolean(registration)} disabled={isSubmitting} />
+        <FoundPhotoField selection={photo} onSelectionChange={handlePhotoChange} error={errors.photo} existingPhoto={existingPhoto} apiMode={Boolean(catalog)} optional={Boolean(apiEdit)} disabled={isSubmitting} />
 
         <ReportField
           id="found-description"
           label="물품 설명 (선택)"
-          hint={registration
+          hint={catalog
             ? `색상이나 스티커처럼 물건을 구별할 수 있는 특징을 적어 주세요. 최대 ${FOUND_ITEM_DESCRIPTION_MAX_LENGTH}자`
             : '색상이나 스티커처럼 물건을 구별할 수 있는 특징을 적어 주세요.'}
           error={errors.description}
@@ -248,6 +267,7 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
 
       <div role="status" aria-atomic="true">
         {feedback && <p className="report-feedback">{feedback}</p>}
+        {mustReload && <a className="secondary-link" href={returnHref}>목록에서 상태 확인</a>}
       </div>
 
       {reviewDetails && (previewReplacement || previewRetainedPhoto) && (
@@ -271,10 +291,10 @@ export function FoundReportForm({ edit, registration }: FoundReportFormProps = {
       )}
 
       <ReportActions
-        isSubmitting={isSubmitting || photo.status === 'checking'}
-        busyLabel={photo.status === 'checking' ? '사진 확인 중…' : registration ? '습득물 등록 중…' : undefined}
-        cancelHref={edit ? returnHref : undefined}
-        submitLabel={edit ? '수정 내용 확인' : registration ? '습득물 등록' : undefined}
+        isSubmitting={isSubmitting || mustReload || photo.status === 'checking'}
+        busyLabel={photo.status === 'checking' ? '사진 확인 중…' : mustReload ? '상태 확인 필요' : apiEdit ? '저장 중…' : registration ? '습득물 등록 중…' : undefined}
+        cancelHref={edit || apiEdit ? returnHref : undefined}
+        submitLabel={apiEdit ? '수정 저장' : edit ? '수정 내용 확인' : registration ? '습득물 등록' : undefined}
       />
     </form>
   )

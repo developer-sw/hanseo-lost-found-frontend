@@ -4,7 +4,7 @@ import type { ReportCatalog } from '../services/catalog'
 import type { FoundCategory } from '../types/foundItem'
 import type { FoundReportFields, FoundReportRequest } from '../types/foundReport'
 import type { FoundReportUpdateRequest } from '../types/myActivity'
-import type { ApiFoundItemCreateRequest } from '../types/studentApi'
+import type { ApiFoundItemCreateRequest, ApiFoundItemUpdateRequest } from '../types/studentApi'
 import { toApiDateTime } from './apiDateTime'
 import { LOCATION_DETAIL_MAX_LENGTH } from './lostReportValidation'
 import { parseKoreanDateTimeInput } from './reportDateTime'
@@ -64,10 +64,21 @@ export function validateFoundReport(fields: FoundReportFields, now = new Date(),
   return { status: 'valid', request: { ...values, categoryId, buildingId, foundAt: new Date(foundTimestamp).toISOString(), photo: fields.photo ?? undefined } }
 }
 
-export function validateApiFoundReport(fields: FoundReportFields, catalog: ReportCatalog, now = new Date()): FoundReportValidationResult<ApiFoundItemCreateRequest> {
+function validateApiFoundFields(fields: FoundReportFields, catalog: ReportCatalog, now: Date, retainPhoto: boolean): FoundReportValidationResult<ApiFoundItemUpdateRequest> {
   const categoryId = catalog.categories.find((entry) => String(entry.categoryId) === fields.categoryId)?.categoryId
   const buildingId = catalog.buildings.find((entry) => String(entry.buildingId) === fields.buildingId)?.buildingId
-  const { errors, values } = validateFields(fields, now, Boolean(categoryId), Boolean(buildingId), false, true)
-  if (!categoryId || !buildingId || !fields.photo || Object.keys(errors).length) return { status: 'invalid', errors }
-  return { status: 'valid', request: { ...values, categoryId, buildingId, foundAt: toApiDateTime(fields.foundAt), image: fields.photo } }
+  const { errors, values } = validateFields(fields, now, Boolean(categoryId), Boolean(buildingId), retainPhoto, true)
+  if (!categoryId || !buildingId || Object.keys(errors).length) return { status: 'invalid', errors }
+  return { status: 'valid', request: { ...values, categoryId, buildingId, foundAt: toApiDateTime(fields.foundAt), image: fields.photo ?? undefined } }
+}
+
+export function validateApiFoundReport(fields: FoundReportFields, catalog: ReportCatalog, now = new Date()): FoundReportValidationResult<ApiFoundItemCreateRequest> {
+  const validation = validateApiFoundFields(fields, catalog, now, false)
+  if (validation.status === 'invalid') return validation
+  if (!fields.photo) return { status: 'invalid', errors: { photo: '습득물 사진을 선택해 주세요.' } }
+  return { status: 'valid', request: { ...validation.request, image: fields.photo } }
+}
+
+export function validateApiFoundReportUpdate(fields: FoundReportFields, catalog: ReportCatalog, now: Date, retainPhoto: boolean) {
+  return validateApiFoundFields(fields, catalog, now, retainPhoto)
 }

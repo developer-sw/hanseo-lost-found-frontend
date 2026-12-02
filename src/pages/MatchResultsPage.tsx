@@ -71,6 +71,7 @@ function MatchResultsPage({ state, reportId, demoScenario, demoExample = null, o
       {demoScenario && <DemoControls scenario={demoScenario} example={demoExample} />}
       {registered && <p className="match-registration" role="status">분실 신고를 등록했습니다.</p>}
       {report && <MatchReportSummary report={report} />}
+      {!demoScenario && report?.status === 'CLOSED' && <p className="match-registration">종료된 분실 신고는 신규 신청에 연결할 수 없습니다.</p>}
 
       {candidates.length > 0 && (
         <section className="match-results" aria-labelledby="match-results-title">
@@ -81,7 +82,7 @@ function MatchResultsPage({ state, reportId, demoScenario, demoExample = null, o
           <ol className="match-grid">
             {candidates.map((candidate, index) => (
               <li key={candidate.id}>
-                <MatchCandidateCard candidate={candidate} rank={index + 1} reportId={reportId} demoScenario={demoScenario} />
+                <MatchCandidateCard candidate={candidate} rank={index + 1} reportId={reportId} canLinkReport={report?.status === 'OPEN'} demoScenario={demoScenario} />
               </li>
             ))}
           </ol>

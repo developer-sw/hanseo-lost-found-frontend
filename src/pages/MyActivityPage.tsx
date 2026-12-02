@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getFoundItemPath } from '../app/foundItemRoutes'
 import { getDemoHandoverPath, getHandoverPath } from '../app/handoverRoutes'
 import { getMatchResultPath, MATCH_DEMO_PATH } from '../app/matchRoutes'
@@ -8,9 +8,21 @@ import { Hanbi } from '../components/Hanbi'
 import { Icon, type IconName } from '../components/Icon'
 import { LostReportForm } from '../components/LostReportForm'
 import { MyActivityConfirmDialog } from '../components/MyActivityConfirmDialog'
-import { MyActivityLists } from '../components/MyActivityLists'
-import { myActivityService } from '../services/myActivity'
-import type { MyActivity, MyActivityAction, MyActivityMutationResult, MyActivityResult, MyLostReport } from '../types/myActivity'
+import { MyActivityLists, type ActivityListsData } from '../components/MyActivityLists'
+import { useAuth } from '../hooks/useAuth'
+import { useReadQuery } from '../hooks/useReadQuery'
+import { ApiError } from '../services/apiClient'
+import { claimsApi } from '../services/claimRequests'
+import { liveAuth } from '../services/config'
+import { foundItemsApi } from '../services/foundItems'
+import { lostItemsApi } from '../services/lostReports'
+import { myActivityApi, myActivityService } from '../services/myActivity'
+import type { ApiMyActivitySummary } from '../types/activityApi'
+import { toMyClaimView, toMyFoundItemView } from '../utils/activityApiAdapters'
+import { toActivityMutationFailure } from '../utils/myActivityFeedback'
+import { toLostItemView } from '../utils/studentApiAdapters'
+import { MyActivityReportEdit } from './MyActivityReportEdit'
+import type { MyActivity, MyActivityAction, MyActivityMutationResult, MyActivityResult } from '../types/myActivity'
 import '../styles/found-report.css'
 import '../styles/report.css'
 import '../styles/my-activity.css'
@@ -56,32 +68,39 @@ function ActivityNotice({ status, tab, account, onRetry }: {
   )
 }
 
-function ActivityOverview({ activity }: { activity: MyActivity }) {
-  const { account, lostReports, foundReports, claims } = activity
-  const metrics: readonly { label: string; icon: IconName; count: number }[] = [
-    { label: '진행 중인 분실 신고', icon: 'edit', count: lostReports.filter(({ status }) => status === 'OPEN').length },
-    { label: '보관 중인 내 습득 신고', icon: 'box', count: foundReports.filter(({ status }) => status === 'STORED').length },
-    { label: '대기 중인 내 수령 신청', icon: 'clock', count: claims.filter(({ status }) => status === 'PENDING').length },
+function ActivityOverview({ account, summary, demo, pending = false, retry }: {
+  account: { studentId: string; name?: string; department?: string | null }
+  summary?: ApiMyActivitySummary
+  demo?: MyActivity
+  pending?: boolean
+  retry?: () => void
+}) {
+  const metrics: readonly { label: string; icon: IconName; count: number | undefined }[] = [
+    { label: '진행 중인 분실 신고', icon: 'edit', count: demo?.lostReports.filter(({ status }) => status === 'OPEN').length ?? summary?.lostItemCount },
+    { label: demo ? '보관 중인 내 습득 신고' : '진행 중인 습득 신고', icon: 'box', count: demo?.foundReports.filter(({ status }) => status === 'STORED').length ?? summary?.foundItemCount },
+    { label: demo ? '대기 중인 내 수령 신청' : '진행 중인 수령 신청', icon: 'clock', count: demo?.claims.filter(({ status }) => status === 'PENDING').length ?? summary?.claimCount },
   ]
 
   return (
     <div className="my-activity__overview">
       <section className="my-activity__profile" aria-label="학생 계정 정보">
         <dl>
-          <div><dt>이름</dt><dd>{account.name}</dd></div>
+          {account.name && <div><dt>이름</dt><dd>{account.name}</dd></div>}
           <div><dt>학번</dt><dd>{account.studentId}</dd></div>
-          <div><dt>학과</dt><dd>{account.department}</dd></div>
+          {account.department && <div><dt>학과</dt><dd>{account.department}</dd></div>}
         </dl>
         <Hanbi className="my-activity__mascot" compact />
       </section>
-      <dl className="my-activity__statistics" aria-label="진행 현황">
+      {summary || demo ? <dl className="my-activity__statistics" aria-label="진행 현황">
         {metrics.map(({ label, icon, count }) => (
           <div className="my-activity__stat" key={label}>
             <dt><span className="my-activity__stat-icon"><Icon name={icon} size={20} /></span>{label}</dt>
             <dd>{count}<span>건</span></dd>
           </div>
         ))}
-      </dl>
+      </dl> : <div className="page-panel" role="status">
+        {pending ? '진행 건수를 불러오는 중입니다.' : <>진행 건수를 불러오지 못했습니다. <button type="button" className="secondary-link" onClick={retry}>다시 시도</button></>}
+      </div>}
     </div>
   )
 }
@@ -138,6 +157,7 @@ function ReportEdit({ data, tab, id, account }: { data: ReadyActivity; tab: MyAc
 async function applyActivityAction(action: MyActivityAction, data: ReadyActivity): Promise<MyActivityMutationResult> {
   const { activity, source } = data
   switch (action.kind) {
+    case 'close-lost': return { status: 'unavailable' }
     case 'delete-lost': {
       if (!activity.lostReports.some(({ id }) => id === action.id)) return { status: 'not-found' }
       return source === 'demo' ? { status: 'unavailable' } : myActivityService.deleteLost(action.id)
@@ -157,7 +177,7 @@ async function applyActivityAction(action: MyActivityAction, data: ReadyActivity
   }
 }
 
-export function MyActivityPage({ params }: { params: URLSearchParams }) {
+function DemoMyActivityPage({ params }: { params: URLSearchParams }) {
   const tab = getMyActivityTab(params)
   const empty = params.get('demo') === 'empty'
   const account = params.get('view') === 'account'
@@ -195,7 +215,7 @@ export function MyActivityPage({ params }: { params: URLSearchParams }) {
 
   if (data.status === 'ready' && edit !== null) return <ReportEdit data={data} tab={tab} id={edit} account={account} />
 
-  function getLostMatchHref(report: MyLostReport) {
+  function getLostMatchHref(report: { id: string }) {
     return data.status === 'ready' && data.source === 'api'
       ? getMatchResultPath(report.id)
       : `${MATCH_DEMO_PATH}?${new URLSearchParams({ example: report.id })}`
@@ -219,7 +239,7 @@ export function MyActivityPage({ params }: { params: URLSearchParams }) {
               </div>
             </div>
           )}
-          <ActivityOverview activity={data.activity} />
+          <ActivityOverview account={data.activity.account} demo={data.activity} />
           <nav className="my-activity__tabs" aria-label="마이페이지 메뉴">
             {tabs.map(({ key, label, icon }) => (
               <a key={key} href={getMyActivityPath(key, { account, empty })} aria-current={tab === key ? 'page' : undefined}>
@@ -253,4 +273,111 @@ export function MyActivityPage({ params }: { params: URLSearchParams }) {
       ) : <ActivityNotice status={data.status} tab={tab} account={account} onRetry={refresh} />}
     </main>
   )
+}
+
+const emptyActivity: ActivityListsData = { lostReports: [], foundReports: [], claims: [] }
+
+async function readTab(tab: MyActivityTab, signal: AbortSignal): Promise<ActivityListsData> {
+  if (tab === 'lost') return { ...emptyActivity, lostReports: (await myActivityApi.listLostItems({}, signal)).map(toLostItemView) }
+  if (tab === 'found') return { ...emptyActivity, foundReports: (await myActivityApi.listFoundItems(signal)).map(toMyFoundItemView) }
+  return { ...emptyActivity, claims: (await myActivityApi.listClaims(signal)).map(toMyClaimView) }
+}
+
+async function mutateActivity(action: MyActivityAction): Promise<MyActivityMutationResult> {
+  const id = Number(action.id)
+  try {
+    switch (action.kind) {
+      case 'delete-lost': await lostItemsApi.remove(id); break
+      case 'close-lost': await lostItemsApi.close(id); break
+      case 'delete-found': await foundItemsApi.remove(id); break
+      case 'cancel-claim': await claimsApi.cancel(id); break
+    }
+    return { status: 'success' }
+  } catch (error) {
+    return { status: toActivityMutationFailure(error) }
+  }
+}
+
+const mutationSuccess = {
+  'delete-lost': '분실 신고를 삭제했습니다.',
+  'close-lost': '분실 신고를 종료했습니다.',
+  'delete-found': '습득 신고를 삭제했습니다.',
+  'cancel-claim': '수령 신청을 취소했습니다.',
+}
+
+function LiveMyActivity({ tab, createdClaimId }: { tab: MyActivityTab; createdClaimId: string | null }) {
+  const auth = useAuth()
+  const student = auth.status === 'authenticated' && auth.user.role === 'student' ? auth.user : undefined
+  const load = useCallback((signal: AbortSignal) => readTab(tab, signal), [tab])
+  const list = useReadQuery(load, Boolean(student), student)
+  const summary = useReadQuery(myActivityApi.getSummary, Boolean(student), student)
+  const [action, setAction] = useState<MyActivityAction | null>(null)
+  const [notice, setNotice] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const trigger = useRef<HTMLElement | null>(null)
+  if (!student) return null
+
+  const snapshot = summary.result.status === 'ready' ? summary.result.data : undefined
+  const activity = list.result.status === 'ready' ? list.result.data : undefined
+  const acceptedClaim = createdClaimId && activity?.claims.some(({ id }) => id === createdClaimId)
+  const problem = list.result.status === 'error'
+    ? list.result.error instanceof ApiError && list.result.error.status === 403 ? 'forbidden' : 'error'
+    : 'loading'
+
+  function refresh(message = '') {
+    setAction(null)
+    setNotice(message)
+    requestAnimationFrame(() => heading.current?.focus())
+    list.retry()
+    summary.retry()
+  }
+
+  return (
+    <main className="site-container inner-page my-activity-page" id="main-content" aria-busy={list.result.status === 'loading'}>
+      <header className="my-activity__heading">
+        <h1 ref={heading} tabIndex={-1}>마이페이지</h1>
+        <p>내가 등록한 신고와 수령 신청 현황을 확인해 보세요.</p>
+      </header>
+      {(notice || acceptedClaim) && <p className="report-feedback" role="status">{notice || '수령 신청을 접수했습니다.'}</p>}
+      <ActivityOverview account={student} summary={snapshot} pending={summary.result.status === 'loading'} retry={summary.retry} />
+      {snapshot?.activeHandoverId && <a className="secondary-link" href={getHandoverPath(String(snapshot.activeHandoverId))}>진행 중인 전달 보기</a>}
+      <nav className="my-activity__tabs" aria-label="마이페이지 메뉴">
+        {tabs.map(({ key, label, icon }) => (
+          <a key={key} href={getMyActivityPath(key)} aria-current={tab === key ? 'page' : undefined}><Icon name={icon} size={19} />{label}</a>
+        ))}
+      </nav>
+      <section aria-labelledby="my-activity-list-title">
+        <h2 id="my-activity-list-title" className="sr-only">{tabs.find(({ key }) => key === tab)?.label}</h2>
+        {activity ? <MyActivityLists
+          activity={activity}
+          live
+          tab={tab}
+          getLostMatchHref={({ id }) => getMatchResultPath(id)}
+          getEditHref={(kind, id) => getMyActivityPath(kind, { edit: id })}
+          getDetailHref={(kind, id) => getFoundItemPath(id, { source: 'my', tab: kind })}
+          getHandoverHref={getHandoverPath}
+          onAction={(next) => {
+            trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+            setAction(next)
+          }}
+        /> : <ActivityNotice status={problem} tab={tab} account={false} onRetry={list.retry} />}
+      </section>
+      {action && <MyActivityConfirmDialog
+        action={action}
+        demo={false}
+        onConfirm={() => mutateActivity(action)}
+        onClose={() => { setAction(null); trigger.current?.focus() }}
+        onUpdated={() => refresh(mutationSuccess[action.kind])}
+        onRefresh={() => refresh()}
+      />}
+    </main>
+  )
+}
+
+export function MyActivityPage({ params }: { params: URLSearchParams }) {
+  if (!liveAuth) return <DemoMyActivityPage params={params} />
+  const tab = getMyActivityTab(params)
+  const edit = params.get('edit')
+  if (edit !== null && tab !== 'claims') return <MyActivityReportEdit tab={tab} reportId={edit} />
+  return <LiveMyActivity tab={tab} createdClaimId={tab === 'claims' ? params.get('created') : null} />
 }

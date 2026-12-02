@@ -16,7 +16,7 @@ export interface OpenLostReportSummary extends Omit<MatchReportSummary, 'status'
   status: 'OPEN'
 }
 
-export interface LinkableLostReport extends OpenLostReportSummary {
+export interface LinkableLostReport extends Pick<OpenLostReportSummary, 'itemName' | 'buildingName' | 'lostAt' | 'status'> {
   lostItemId: string
 }
 

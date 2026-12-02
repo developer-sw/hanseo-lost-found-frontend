@@ -6,7 +6,7 @@ import { ApiError } from '../services/apiClient'
 import { lostItemsApi } from '../services/lostReports'
 import type { LostReportFields, LostReportRequest } from '../types/lostReport'
 import type { MyActivityMutationResult, MyLostReport } from '../types/myActivity'
-import type { ApiCreatedLostItem } from '../types/studentApi'
+import type { ApiCreatedLostItem, ApiLostItemRequest } from '../types/studentApi'
 import {
   formatKoreanDateTimeInput,
   LOCATION_DETAIL_MAX_LENGTH,
@@ -17,11 +17,17 @@ import {
   type LostReportCatalog,
   type LostReportErrors,
 } from '../utils/lostReportValidation'
-import { getMyActivityMutationFeedback } from '../utils/myActivityFeedback'
+import { getMyActivityMutationFeedback, toActivityMutationFailure } from '../utils/myActivityFeedback'
 import { ReportActions } from './ReportActions'
 import { ReportField } from './ReportField'
 
 interface LostReportFormProps {
+  apiEdit?: {
+    initial: Pick<MyLostReport, 'itemName' | 'lostAt' | 'locationDetail' | 'description'> & { categoryId: number; buildingId: number }
+    catalog: LostReportCatalog
+    onSave: (request: ApiLostItemRequest) => Promise<unknown>
+    returnHref: string
+  }
   registration?: { catalog: LostReportCatalog; onCreated: (result: ApiCreatedLostItem) => void }
   edit?: {
     initial: MyLostReport
@@ -42,9 +48,11 @@ const koreanDateTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul',
 })
 
-export function LostReportForm({ edit, registration }: LostReportFormProps = {}) {
-  const initial = edit?.initial
-  const returnHref = edit?.returnHref ?? '/my?tab=lost'
+export function LostReportForm({ edit, registration, apiEdit }: LostReportFormProps = {}) {
+  const initial = apiEdit?.initial ?? edit?.initial
+  const catalog = apiEdit?.catalog ?? registration?.catalog
+  const [mustReload, setMustReload] = useState(false)
+  const returnHref = apiEdit?.returnHref ?? edit?.returnHref ?? '/my?tab=lost'
   const [errors, setErrors] = useState<LostReportErrors>({})
   const [locationDetailLength, setLocationDetailLength] = useState(() => [...(initial?.locationDetail ?? '')].length)
   const [latestDateTime, setLatestDateTime] = useState(() => formatKoreanDateTimeInput(new Date()))
@@ -53,9 +61,9 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const pending = useRef(false)
   const reviewTitleRef = useRef<HTMLHeadingElement>(null)
-  const categories = registration?.catalog.categories.map(({ categoryId, name }) => ({ id: String(categoryId), name }))
+  const categories = catalog?.categories.map(({ categoryId, name }) => ({ id: String(categoryId), name }))
     ?? Object.entries(CATEGORY_LABELS).map(([id, name]) => ({ id, name }))
-  const buildings = registration?.catalog.buildings.map(({ buildingId, name }) => ({ id: String(buildingId), name }))
+  const buildings = catalog?.buildings.map(({ buildingId, name }) => ({ id: String(buildingId), name }))
     ?? campusBuildings
 
   function clearFieldFeedback(field: keyof LostReportFields) {
@@ -66,7 +74,7 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending.current) return
+    if (pending.current || mustReload) return
 
     const form = event.currentTarget
     const data = new FormData(form)
@@ -80,8 +88,9 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
       locationDetail: read('locationDetail'),
       description: read('description'),
     }
-    const validation = registration
-      ? { mode: 'api' as const, ...validateApiLostReport(fields, registration.catalog, now) }
+    const validation = apiEdit
+      ? { mode: 'edit' as const, ...validateApiLostReport(fields, apiEdit.catalog, now) }
+      : registration ? { mode: 'api' as const, ...validateApiLostReport(fields, registration.catalog, now) }
       : { mode: 'demo' as const, ...validateLostReport(fields, now) }
 
     setPreview(null)
@@ -114,6 +123,11 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
         registration.onCreated(result)
         return
       }
+      if (validation.mode === 'edit' && apiEdit) {
+        await apiEdit.onSave(validation.request)
+        window.location.assign(returnHref)
+        return
+      }
       if (validation.mode !== 'demo') return
       if (edit) {
         const result = await edit.onSave(validation.request)
@@ -134,7 +148,11 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
         : '데모 미리보기입니다. 입력한 내용은 서버에 저장되지 않았습니다.')
       requestAnimationFrame(() => reviewTitleRef.current?.focus())
     } catch (error) {
-      if (!registration) {
+      if (apiEdit && !(error instanceof ApiError && error.status === 400)) {
+        const status = toActivityMutationFailure(error)
+        setFeedback(getMyActivityMutationFeedback(status))
+        setMustReload(true)
+      } else if (!catalog) {
         setFeedback(edit ? '신고 수정 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.' : '신고를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
       } else if (error instanceof ApiError && error.code === 'FUTURE_DATE') {
         setErrors({ lostAt: '분실 일시는 현재보다 나중일 수 없습니다.' })
@@ -163,9 +181,9 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
   const initialTimestamp = initial ? Date.parse(initial.lostAt) : NaN
 
   return (
-    <form className="report-form" method="post" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting} aria-describedby={edit ? edit.noticeId : 'lost-report-notice'}>
+    <form className="report-form" method="post" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting} aria-describedby={apiEdit ? 'my-edit-notice' : edit ? edit.noticeId : 'lost-report-notice'}>
       <div className="report-fields">
-        <ReportField id="lost-item-name" label="물품명" error={errors.itemName} hint={registration ? `최대 ${LOST_ITEM_NAME_MAX_LENGTH}자` : undefined} className="report-field--wide" required>
+        <ReportField id="lost-item-name" label="물품명" error={errors.itemName} hint={catalog ? `최대 ${LOST_ITEM_NAME_MAX_LENGTH}자` : undefined} className="report-field--wide" required>
           {(control) => <input {...control} name="itemName" type="text" defaultValue={initial?.itemName} placeholder="예: 에어팟 프로, 검정색 지갑, 학생증" onChange={() => clearFieldFeedback('itemName')} />}
         </ReportField>
 
@@ -217,7 +235,7 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
               placeholder="예: 2층 강의실 앞, 정문 근처"
               onChange={(event) => {
                 const value = event.currentTarget.value
-                setLocationDetailLength(registration ? value.trim().length : [...value].length)
+                setLocationDetailLength(catalog ? value.trim().length : [...value].length)
                 clearFieldFeedback('locationDetail')
               }}
             />
@@ -227,7 +245,7 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
         <ReportField
           id="lost-description"
           label="물품 설명 (선택)"
-          hint={registration
+          hint={catalog
             ? `색상이나 스티커처럼 물건을 구별할 수 있는 특징을 적어 주세요. 최대 ${LOST_ITEM_DESCRIPTION_MAX_LENGTH}자`
             : '색상이나 스티커처럼 물건을 구별할 수 있는 특징을 적어 주세요.'}
           error={errors.description}
@@ -248,6 +266,7 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
 
       <div role="status" aria-atomic="true">
         {feedback && <p className="report-feedback">{feedback}</p>}
+        {mustReload && <a className="secondary-link" href={returnHref}>목록에서 상태 확인</a>}
       </div>
 
       {reviewDetails && (
@@ -265,7 +284,7 @@ export function LostReportForm({ edit, registration }: LostReportFormProps = {})
         </section>
       )}
 
-      <ReportActions isSubmitting={isSubmitting} busyLabel={registration ? '신고 등록 중…' : undefined} cancelHref={edit ? returnHref : undefined} submitLabel={edit ? '수정 내용 확인' : undefined} />
+      <ReportActions isSubmitting={isSubmitting || mustReload} busyLabel={mustReload ? '상태 확인 필요' : apiEdit ? '저장 중…' : registration ? '신고 등록 중…' : undefined} cancelHref={edit || apiEdit ? returnHref : undefined} submitLabel={apiEdit ? '수정 저장' : edit ? '수정 내용 확인' : undefined} />
     </form>
   )
 }

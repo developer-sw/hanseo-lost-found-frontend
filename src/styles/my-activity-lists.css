@@ -126,6 +126,7 @@
 }
 
 .my-list-card__fields dd {
+  overflow-wrap: anywhere;
   margin: 0.13rem 0 0;
   font-size: 0.9375rem;
   line-height: 1.45;

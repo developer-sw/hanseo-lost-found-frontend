@@ -21,6 +21,7 @@ interface FoundPhotoFieldProps {
   onSelectionChange: (next: FoundPhotoSelection) => void
   error?: string
   existingPhoto?: string
+  optional?: boolean
   apiMode?: boolean
   disabled?: boolean
 }
@@ -32,7 +33,7 @@ function revokePreview(activeUrl: RefObject<string | null>) {
   }
 }
 
-export function FoundPhotoField({ selection, onSelectionChange, error, existingPhoto, apiMode = false, disabled = false }: FoundPhotoFieldProps) {
+export function FoundPhotoField({ selection, onSelectionChange, error, existingPhoto, optional = false, apiMode = false, disabled = false }: FoundPhotoFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const activeUrl = useRef<string | null>(null)
   const selectionVersion = useRef(0)
@@ -123,7 +124,7 @@ export function FoundPhotoField({ selection, onSelectionChange, error, existingP
 
   return (
     <section className="found-photo" aria-labelledby="found-photo-label">
-      <p className="found-photo__label" id="found-photo-label">습득물 사진 <span>필수</span></p>
+      <p className="found-photo__label" id="found-photo-label">습득물 사진 <span>{optional ? '선택' : '필수'}</span></p>
       <input
         ref={inputRef}
         id="found-photo-input"
