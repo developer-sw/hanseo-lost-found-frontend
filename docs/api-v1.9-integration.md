@@ -1,5 +1,27 @@
 # API v1.9 프론트엔드 연동 기록
 
+## I5 · 습득물 등록(S5)와 사진 업로드
+
+프론트엔드 기준은 `808d2113de89253584e2815bd14a170059502fa6`, 백엔드 기준은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. [API v1.9](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [등록 서비스](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/founditem/FoundItemService.java) · [ImageStorage](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/common/file/ImageStorage.java)
+
+- S5는 학생 세션으로 진입한다. S3와 같이 `GET /api/categories`, `GET /api/buildings`를 조회하고, 실제 ID를 사용한다. 기타 건물을 포함한다. 물품명과 세부 위치는 각 100자, 설명은 1,000자까지다. 습득 시각은 한국 시간으로 검증해 `+09:00`을 붙인다.
+- API 모드는 .jpg·.jpeg·.png 한 장과 5,242,880바이트 이하를 허용한다. 확장자, MIME, 헤더 일치와 브라우저 디코딩을 검사한다. 데모는 WebP 미리보기도 지원한다. 미리보기 Object URL은 사진을 변경·제거하거나 화면에서 나갈 때 해제한다.
+- `POST /api/found-items`에 공통 FormData 변환을 사용한다. `itemName`, `categoryId`, `buildingId`, `foundAt`, `image`를 보내고 빈 선택 항목은 생략한다. 브라우저가 multipart 경계를 붙이며 공통 클라이언트는 세션 쿠키를 포함한다. 확인과 제출 상태를 잠가 중복 POST를 막는다.
+- 정상 등록 응답의 ID로 S7에 이동한다. 상세를 실패하면 등록 완료와 상세 조회 실패를 구분해 안내하고 `GET /api/found-items/{id}`만 재시도한다. 연결이 끊겨 저장 여부를 확인할 수 없는 경우 입력과 사진을 유지한다. 홈·검색은 기존 `GET /api/found-items`를 사용하며 서버 사진을 기존 `/uploads` 경로로 표시한다.
+
+| 환경 | 검증 결과 |
+| --- | --- |
+| 격리 Spring Boot · 메모리 H2 · 임시 업로드 폴더 · Chrome | 대문자 확장자의 PNG·JPEG를 각각 201로 등록했다. 201의 ID로 상세를 조회했고, STORED·isMine·own-item과 한국 시간 응답을 확인했다. UUID URL의 HTTP 200, MIME, 업로드 원본과 동일한 바이트, 상세 표시·확대, 홈 최근 및 키워드·건물·카테고리 필터 검색, 다른 학생 조회를 확인했다. 기존 분실 신고를 다시 조회하면 다른 학생이 등록한 신규 습득물이 포함되고 자기 등록 물품은 제외됐다. |
+| 공유 Spring Boot · GET | I5 구현 검증에서 카테고리 5개·건물 17개와 미인증 목록 401을 확인했다. 최종 검토에서는 원격 터널의 TLS 연결이 끊겨 재조회 응답을 확인하지 못했다. |
+| 모의 API · Chrome / 자동화 | 폼 및 카탈로그 오류, 파일 다중 선택·드롭, 손상 파일, 사진 교체·제거와 Object URL 해제, 413·HTML·연결 오류, 201 이후 상세 GET만 재시도, 세션 만료를 검사했다. 기존 테스트 17건과 I5 신규 5건이 통과했다. |
+| 화면·회귀 | Chrome 375·390·430·768·1440px의 초기 폼·오류·미리보기 및 하단 버튼을 확인했다. PC·모바일 독립 데모 및 기존 습득물 수정 미리보기를 검증했다. |
+
+초기 검색 캡처의 ‘I5 검증 이어폰’ 3건은 같은 격리 서버에서 브라우저 검증을 세 차례 실행하면서 동일한 검색 조건의 테스트 등록이 누적된 결과다. 새 H2로 최종 재검증했을 때 검색 건수는 0→1→2→3이었다. 매 실행에서 제출 이벤트를 연속 두 번 호출했으며, 서버로 전송된 POST는 실행당 1건이고 저장된 세 물품의 ID는 각각 달랐다. 이 중 한 건은 등록 직후 상세 조회 실패를 모의로 주입한 상태에서 상세 GET만 재시도했다.
+
+최종 검토에서 `npm run dev`, demo·api 빌드, 린트, 자동화 테스트 22건, Git diff 공백 검사를 통과했다. Chrome 1440·390px에서 S1~S10·A1~A4 주요 시연과 마이페이지의 습득물 수정 미리보기를 재확인했다.
+
+공유 MySQL과 발표용 저장 경로에서의 등록 검증은 팀 합의 후 진행한다. 물리 스마트폰의 사진 보관함 선택과 HEIC 안내는 I10 검증 대상이다. I6에서 습득물 수정·삭제, 수령 신청, 마이페이지를 연결할 때 ‘내 습득 신고’에서 신규 물품을 찾는 흐름을 확인한다.
+
 ## I4 · 분실 신고(S3)와 자동 매칭(S4)
 
 프론트엔드 기준은 `1f3069e88b7f3a1ba30b62584559a298e798d43b`, 백엔드 기준은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. [API v1.9](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [분실 신고 및 매칭 소스](https://github.com/benerd03/HS-Lost-Find-Back/tree/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/lostitem)
@@ -25,7 +47,7 @@ S3는 물품명 100자, 세부 위치 100자, 설명 1,000자를 검사한다. �
 
 재현하려면 개발 프록시를 격리된 Spring Boot에 연결하고 시연 초기 데이터로 학생 A가 S3에서 분실 신고를 등록한다. S4 도착 후 새로고침하고 추천 상세를 연 뒤 돌아가기 링크로 복귀한다. `npm test`로 입력, JSON 계약, 순위·근거와 조회 오류를 재검증할 수 있다. [백엔드 시연 대본](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/docs/DEMO_SCENARIO.md)
 
-공유 MySQL에 새 신고를 생성하는 재현은 팀이 합의한 테스트 데이터로 진행한다. I5에서는 습득물 등록과 사진 업로드를 연결한다. 수령 신청 저장과 분실 신고 관리 화면 연동은 I6 범위다.
+공유 MySQL에 새 신고를 생성하는 재현은 팀이 합의한 테스트 데이터로 진행한다. I5에서 습득물 등록과 사진 업로드를 연결했다. 수령 신청 저장과 분실 신고 관리 화면 연동은 I6 범위다.
 
 ## I3 · 홈, 습득물 검색(S6), 상세(S7) 조회
 

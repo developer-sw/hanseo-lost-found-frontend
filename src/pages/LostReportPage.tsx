@@ -2,12 +2,12 @@ import { Hanbi } from '../components/Hanbi'
 import { Icon } from '../components/Icon'
 import { LostReportForm } from '../components/LostReportForm'
 import { useReadQuery } from '../hooks/useReadQuery'
-import { readLostReportCatalog } from '../services/lostReports'
+import { readReportCatalog } from '../services/catalog'
 import type { ApiCreatedLostItem } from '../types/studentApi'
 import '../styles/report.css'
 
 export function LostReportPage({ onCreated }: { onCreated?: (result: ApiCreatedLostItem) => void }) {
-  const { result, retry } = useReadQuery(readLostReportCatalog, Boolean(onCreated))
+  const { result, retry } = useReadQuery(readReportCatalog, Boolean(onCreated))
 
   return (
     <main className="site-container report-page" id="main-content">

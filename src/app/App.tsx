@@ -22,7 +22,7 @@ import { liveAuth } from '../services/config'
 import { restoreSession } from '../services/session'
 import { sessionPage } from '../pages/SessionPage'
 import { getAdminSection } from './adminRoutes'
-import { getFoundItemId } from './foundItemRoutes'
+import { getFoundItemId, getFoundItemPath } from './foundItemRoutes'
 import { getHandoverId, HANDOVER_DEMO_PATH } from './handoverRoutes'
 import { getMatchReportId, getMatchResultPath, MATCH_DEMO_PATH } from './matchRoutes'
 
@@ -44,7 +44,24 @@ function LostReportFlow({ reportId }: { reportId?: string }) {
   return <ReportMatchResultsPage key={activeId} reportId={activeId} receipt={activeId === receiptId ? receipt : undefined} />
 }
 
-function renderPage(pathname: string, params: URLSearchParams) {
+function FoundReportFlow({ itemId, params, onNavigate }: { itemId?: string; params: URLSearchParams; onNavigate?: (path: string) => void }) {
+  const [createdId, setCreatedId] = useState<string>()
+
+  function onCreated(id: number) {
+    const itemId = String(id)
+    const path = getFoundItemPath(itemId)
+    window.history.replaceState(null, '', path)
+    setCreatedId(itemId)
+    onNavigate?.(path)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  if (onNavigate && !createdId) return <FoundReportPage onCreated={liveAuth ? onCreated : undefined} />
+  const activeId = itemId ?? createdId
+  return <FoundItemDetailPage key={activeId} itemId={activeId} params={params} registered={Boolean(createdId && createdId === activeId)} />
+}
+
+function renderPage(pathname: string, params: URLSearchParams, onNavigate: (path: string) => void) {
   if (HandoverDemoPage && pathname === HANDOVER_DEMO_PATH) {
     return (
       <Suspense fallback={<HandoverPageNotice status="loading" />}>
@@ -75,7 +92,7 @@ function renderPage(pathname: string, params: URLSearchParams) {
       return !liveAuth || import.meta.env.DEV ? <DemoMatchResultsPage params={params} />
         : <PendingPage title="페이지를 찾을 수 없습니다" message="주소를 확인하거나 홈으로 돌아가 주세요." />
     case '/report/found':
-      return <FoundReportPage />
+      return <FoundReportFlow params={params} onNavigate={onNavigate} />
     case '/my':
       return <MyActivityPage params={params} />
     case '/account':
@@ -98,7 +115,7 @@ function renderPage(pathname: string, params: URLSearchParams) {
 
       if (pathname.startsWith('/found/')) {
         const itemId = getFoundItemId(pathname)
-        return <FoundItemDetailPage key={itemId} itemId={itemId} params={params} />
+        return <FoundReportFlow itemId={itemId} params={params} />
       }
 
       const handoverId = getHandoverId(pathname)
@@ -111,7 +128,9 @@ function renderPage(pathname: string, params: URLSearchParams) {
 
 export function App() {
   const auth = useAuth()
-  const { pathname, search } = window.location
+  const [navigatedPath, setNavigatedPath] = useState<string>()
+  const pathname = navigatedPath ?? window.location.pathname
+  const { search } = window.location
   const params = new URLSearchParams(search)
 
   if (AdminDemoPage) {
@@ -143,7 +162,7 @@ export function App() {
       <Header pathname={pathname} search={search} />
       {showStatus && auth.status === 'expired' && <p className="site-container session-notice" role="status">세션이 만료되었습니다. <a href="/account">다시 로그인</a></p>}
       {showStatus && auth.status === 'error' && <div className="site-container session-notice" role="status">{auth.message} <button type="button" onClick={restoreSession}>다시 시도</button></div>}
-      <Fragment key={pageKey}>{guarded ?? renderPage(pathname, params)}</Fragment>
+      <Fragment key={pageKey}>{guarded ?? renderPage(pathname, params, setNavigatedPath)}</Fragment>
       {!liveAuth && !pathname.startsWith('/handover/') && <ActiveHandoverShortcut />}
       <MobileBottomNavigation pathname={pathname} search={search} />
     </>

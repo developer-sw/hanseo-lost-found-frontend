@@ -2,12 +2,6 @@ import type { ApiId } from '../types/api'
 import type { ApiCreatedLostItem, ApiLostItemDetail, ApiLostItemRequest } from '../types/studentApi'
 import { toApiDateTime } from '../utils/apiDateTime'
 import { apiRequest } from './apiClient'
-import { catalogApi } from './catalog'
-
-export function readLostReportCatalog(signal: AbortSignal) {
-  return Promise.all([catalogApi.listCategories(signal), catalogApi.listBuildings(signal)])
-    .then(([categories, buildings]) => ({ categories, buildings }))
-}
 
 function toLostItemBody(request: ApiLostItemRequest): ApiLostItemRequest {
   const { itemName, categoryId, lostAt, buildingId, locationDetail, description } = request

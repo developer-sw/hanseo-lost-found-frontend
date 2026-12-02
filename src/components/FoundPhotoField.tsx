@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent, type RefObject } from 'react'
 import {
+  API_FOUND_PHOTO_ACCEPT,
   decodeFoundPhoto,
   FOUND_PHOTO_ACCEPT,
   FOUND_PHOTO_FORMATS,
@@ -20,6 +21,8 @@ interface FoundPhotoFieldProps {
   onSelectionChange: (next: FoundPhotoSelection) => void
   error?: string
   existingPhoto?: string
+  apiMode?: boolean
+  disabled?: boolean
 }
 
 function revokePreview(activeUrl: RefObject<string | null>) {
@@ -29,7 +32,7 @@ function revokePreview(activeUrl: RefObject<string | null>) {
   }
 }
 
-export function FoundPhotoField({ selection, onSelectionChange, error, existingPhoto }: FoundPhotoFieldProps) {
+export function FoundPhotoField({ selection, onSelectionChange, error, existingPhoto, apiMode = false, disabled = false }: FoundPhotoFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const activeUrl = useRef<string | null>(null)
   const selectionVersion = useRef(0)
@@ -53,7 +56,7 @@ export function FoundPhotoField({ selection, onSelectionChange, error, existingP
     onSelectionChange({ status: 'checking' })
 
     try {
-      const validationError = await validateFoundPhotoFile(file)
+      const validationError = await validateFoundPhotoFile(file, apiMode)
       if (version !== selectionVersion.current) return
       if (validationError) {
         onSelectionChange({ status: 'invalid', message: validationError })
@@ -98,12 +101,8 @@ export function FoundPhotoField({ selection, onSelectionChange, error, existingP
     if (dragDepth.current === 0) setIsDragging(false)
   }
 
-  function handleDrop(event: DragEvent<HTMLDivElement>) {
-    event.preventDefault()
-    dragDepth.current = 0
-    setIsDragging(false)
-
-    const files = event.dataTransfer.files
+  function selectFiles(files: FileList) {
+    if (disabled) return
     if (files.length > 1) {
       selectionVersion.current += 1
       revokePreview(activeUrl)
@@ -115,6 +114,13 @@ export function FoundPhotoField({ selection, onSelectionChange, error, existingP
     if (file) void selectPhoto(file)
   }
 
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    dragDepth.current = 0
+    setIsDragging(false)
+    selectFiles(event.dataTransfer.files)
+  }
+
   return (
     <section className="found-photo" aria-labelledby="found-photo-label">
       <p className="found-photo__label" id="found-photo-label">습득물 사진 <span>필수</span></p>
@@ -123,12 +129,13 @@ export function FoundPhotoField({ selection, onSelectionChange, error, existingP
         id="found-photo-input"
         type="file"
         aria-labelledby="found-photo-label"
-        accept={FOUND_PHOTO_ACCEPT}
+        accept={apiMode ? API_FOUND_PHOTO_ACCEPT : FOUND_PHOTO_ACCEPT}
+        multiple={apiMode}
+        disabled={disabled}
         hidden
         onChange={(event) => {
-          const file = event.currentTarget.files?.item(0)
+          if (event.currentTarget.files) selectFiles(event.currentTarget.files)
           event.currentTarget.value = ''
-          if (file) void selectPhoto(file)
         }}
       />
 
@@ -169,12 +176,13 @@ export function FoundPhotoField({ selection, onSelectionChange, error, existingP
               type="button"
               aria-invalid={errorMessage ? true : undefined}
               aria-describedby={errorMessage ? 'found-photo-error found-photo-hint' : 'found-photo-hint'}
+              disabled={disabled}
               onClick={() => inputRef.current?.click()}
             >
               {isReady || isChecking || existingPhoto ? '사진 변경' : '사진 선택'}
             </button>
             {(isReady || isChecking || (existingPhoto && selection.status === 'invalid')) && (
-              <button className="found-photo__remove" type="button" onClick={removePhoto}>
+              <button className="found-photo__remove" type="button" onClick={removePhoto} disabled={disabled}>
                 {existingPhoto ? '기존 사진 유지' : '사진 제거'}
               </button>
             )}
@@ -183,7 +191,9 @@ export function FoundPhotoField({ selection, onSelectionChange, error, existingP
       </div>
 
       <p className="found-photo__hint" id="found-photo-hint">
-        데모에서는 {FOUND_PHOTO_FORMATS} 사진을 최대 {FOUND_PHOTO_MAX_SIZE_MIB}MB까지 선택할 수 있어요. 사진을 끌어다 놓을 수도 있어요.
+        {apiMode
+          ? `JPEG 또는 PNG 사진 1장 · 최대 ${FOUND_PHOTO_MAX_SIZE_MIB}MB. 사진을 끌어다 놓을 수도 있어요.`
+          : `데모에서는 ${FOUND_PHOTO_FORMATS} 사진을 최대 ${FOUND_PHOTO_MAX_SIZE_MIB}MB까지 선택할 수 있어요. 사진을 끌어다 놓을 수도 있어요.`}
       </p>
       <div role="status" aria-atomic="true">
         {isChecking && <p className="found-photo__hint">사진을 확인하고 있어요.</p>}

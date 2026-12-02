@@ -177,22 +177,24 @@ const detailNotices: Record<NoticeStatus, { title: string; description: string; 
   unavailable: { title: '습득물 조회 API가 아직 연결되지 않았어요.', description: '습득물 목록에서 예시 물품을 확인할 수 있어요.', icon: 'info' },
 }
 
-function DetailNotice({ status, onRetry }: { status: NoticeStatus; onRetry: () => void }) {
-  const { title, description, icon } = detailNotices[status]
+function DetailNotice({ status, onRetry, registered }: { status: NoticeStatus; onRetry: () => void; registered?: boolean }) {
+  const loadFailedAfterRegistration = registered && (status === 'error' || status === 'not-found')
+  const { title, description, icon } = detailNotices[loadFailedAfterRegistration ? 'error' : status]
 
   return (
     <section className="found-detail__notice" aria-labelledby="found-detail-notice-title" role={status === 'loading' ? 'status' : undefined}>
       <div className="found-detail__notice-icon"><Icon name={icon} size={26} /></div>
-      <h2 id="found-detail-notice-title">{title}</h2>
+      <h2 id="found-detail-notice-title">{loadFailedAfterRegistration ? '습득물 등록은 완료되었으나 상세 정보를 불러오지 못했습니다.' : title}</h2>
       <p>{description}</p>
-      {status === 'error' && <button type="button" className="secondary-link" onClick={onRetry}>다시 시도</button>}
+      {(status === 'error' || loadFailedAfterRegistration) && <button type="button" className="secondary-link" onClick={onRetry}>다시 시도</button>}
     </section>
   )
 }
 
-export function FoundItemDetailPage({ itemId, params }: {
+export function FoundItemDetailPage({ itemId, params, registered }: {
   itemId?: string
   params: URLSearchParams
+  registered?: boolean
 }) {
   const auth = useAuth()
   const numericId = Number(itemId)
@@ -223,6 +225,9 @@ export function FoundItemDetailPage({ itemId, params }: {
         </div>
       </header>
 
+      {registered && (view.status === 'ready' || view.status === 'loading') && (
+        <p className="found-detail__demo" role="status">습득물을 등록했습니다.</p>
+      )}
       {view.status === 'ready' ? (
         <>
           {view.source === 'demo' && (
@@ -230,7 +235,7 @@ export function FoundItemDetailPage({ itemId, params }: {
           )}
           <DetailContent detail={view} navigation={navigation} role={auth.status === 'authenticated' ? auth.user.role : undefined} />
         </>
-      ) : <DetailNotice status={view.status} onRetry={retry} />}
+      ) : <DetailNotice status={view.status} onRetry={retry} registered={registered} />}
     </main>
   )
 }
