@@ -1,4 +1,4 @@
-import type { ApiNotification } from '../types/activityApi'
+import type { ApiNotification, ApiNotificationsMarkedRead, ApiUnreadCount } from '../types/activityApi'
 import type { ApiId } from '../types/api'
 import { apiRequest } from './apiClient'
 
@@ -8,15 +8,14 @@ export const notificationsApi = {
   },
 
   getUnreadCount(signal?: AbortSignal) {
-    // v1.1 names the endpoint without defining the shape of its data field.
-    return apiRequest<unknown>('/api/me/notifications/unread-count', { signal })
+    return apiRequest<ApiUnreadCount>('/api/me/notifications/unread-count', { signal })
   },
 
-  async markRead(notificationId: ApiId, signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>(`/api/me/notifications/${notificationId}/read`, { method: 'PATCH', json: {}, signal })
+  markRead(notificationId: ApiId, signal?: AbortSignal) {
+    return apiRequest<ApiNotification>(`/api/me/notifications/${notificationId}/read`, { method: 'PATCH', json: {}, signal })
   },
 
-  async markAllRead(signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>('/api/me/notifications/read-all', { method: 'PATCH', json: {}, signal })
+  markAllRead(signal?: AbortSignal) {
+    return apiRequest<ApiNotificationsMarkedRead>('/api/me/notifications/read-all', { method: 'PATCH', json: {}, signal })
   },
 }

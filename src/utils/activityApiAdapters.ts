@@ -1,8 +1,8 @@
 import { getHandoverPath } from '../app/handoverRoutes'
 import { getMyActivityPath } from '../app/myActivityRoutes'
 import { resolveApiImageUrl } from '../services/config'
-import type { ApiHandover, ApiHandoverReadyRequest, ApiMyActivitySummary, ApiMyClaim, ApiMyFoundItem, ApiNotification, ApiNotificationLink } from '../types/activityApi'
-import type { HandoverReadyInput, HandoverRole } from '../types/handover'
+import type { ApiHandover, ApiHandoverBuilding, ApiHandoverReadyRequest, ApiMyActivitySummary, ApiMyClaim, ApiMyFoundItem, ApiNotification, ApiNotificationLink } from '../types/activityApi'
+import type { HandoverPlace, HandoverReadyInput, HandoverRole } from '../types/handover'
 import { toApiDateTime } from './apiDateTime'
 import { getHandoverReadiness } from './handover'
 import { toFoundItemCard, toUiFoundCategory } from './studentApiAdapters'
@@ -42,6 +42,18 @@ export function toHandoverReadyRequest(input: HandoverReadyInput): ApiHandoverRe
   return { buildingId }
 }
 
+function toHandoverPlace({ buildingId, name, method, myWalkSeconds, otherWalkSeconds }: ApiHandoverBuilding) {
+  return {
+    id: String(buildingId),
+    name,
+    method,
+    myWalkSeconds,
+    otherWalkSeconds,
+    myWalkMinutes: myWalkSeconds === null ? null : Math.ceil(myWalkSeconds / 60),
+    otherWalkMinutes: otherWalkSeconds === null ? null : Math.ceil(otherWalkSeconds / 60),
+  } satisfies HandoverPlace
+}
+
 export function toHandoverView(data: ApiHandover) {
   if (data.myRole !== 'FINDER' && data.myRole !== 'OWNER') throw new TypeError('Invalid handover role')
 
@@ -73,7 +85,7 @@ export function toHandoverView(data: ApiHandover) {
       ownerReady: data.ownerReady,
       finderReadyUntil,
       ownerReadyUntil,
-      building: data.building === null ? null : { id: String(data.building.buildingId), name: data.building.name },
+      building: data.building === null ? null : toHandoverPlace(data.building),
       placeSetAt: data.placeSetAt === null ? null : toApiDateTime(data.placeSetAt),
       completedAt: data.completedAt === null ? null : toApiDateTime(data.completedAt),
     },

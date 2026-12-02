@@ -110,6 +110,8 @@ export function toAdminHandover(handover: ApiAdminHandover) {
     finderName: handover.finderName,
     buildingId: building ? String(building.buildingId) : undefined,
     buildingName: building?.name,
+    finderReadyUntil: handover.finderReadyUntil,
+    ownerReadyUntil: handover.ownerReadyUntil,
     placeSetAt: handover.placeSetAt ?? undefined,
     completedAt: handover.completedAt ?? undefined,
   }

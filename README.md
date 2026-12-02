@@ -4,11 +4,9 @@
 
 한서대학교 로고와 공식 캐릭터 **한비**를 활용해 흰색·녹색 중심의 PC/모바일 화면을 구성했습니다.
 
-> **개발 현황 | 2026-11-20 · `main` 기준**
+> **개발 현황 · 2026-12-02**
 >
-> **학생용 S1~S10, 관리자용 A1~A4의 화면과 개발용 시연 흐름이 구현**되었습니다. S10 전달 패널 구현 커밋은 `064099d8`, 최신 모바일 UI·개발 환경 개선 커밋은 `7c73e713` (`fix: 모바일 홈 제목 줄바꿈 및 ngrok 호스트 설정`)입니다.
->
-> **현재는 프론트엔드 프로토타입입니다.** 인증, DB 저장·조회, 실제 자동 매칭, 관리자 심사, GPS 기반 장소 계산 및 전달 상태 변경을 위한 **Spring Boot REST API는 연결되지 않았습니다.** 화면의 승인·완료 결과는 서버에 반영되지 않는 데모입니다.
+> 학생 S1~S10과 관리자 A1~A4는 데모로 시연할 수 있습니다. I1에서는 백엔드 API v1.9에 맞춰 요청 함수와 응답 타입을 대조했고, 개발 프록시로 실제 카테고리·건물 목록을 확인했습니다. 화면별 실데이터 연결은 I2 인증부터 진행합니다. [I1 연동 기록](docs/api-v1.9-integration.md)
 
 ## 1. 주요 기능 및 구현 범위
 
@@ -58,7 +56,7 @@ S10 전달: 양측 '지금 이동 가능' → 동일한 교내 건물 추천 →
 | 수령 신청 (`CLAIM_REQUEST`) | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`, `COMPLETED` |
 | 전달 (`HANDOVER`) | `WAITING` → `PLACE_SET` → `DONE` |
 
-한 습득물에 여러 명이 신청할 수 있지만, **최종 주인은 한 명**입니다. 실제 상태 변경, 동시 신청·중복 확정 방지, 전달 데이터 생성, 최종 수령완료 처리는 추후 백엔드 트랜잭션에서 보장해야 합니다.
+한 습득물에 여러 명이 신청할 수 있지만, **최종 주인은 한 명**입니다. 백엔드는 습득물과 전달 건에 잠금을 걸고 승인·수령완료에 따른 상태 변경을 트랜잭션으로 처리합니다.
 
 ## 3. 기술 스택
 
@@ -87,15 +85,17 @@ npm run dev
 | `npm run lint` | Oxlint 정적 검사 |
 | `npm run preview` | 빌드 결과 로컬 미리보기 |
 
-### 선택적 API 환경 변수
+### 개발용 백엔드 연결
 
-`.env.example`을 참고해 프로젝트 루트에 `.env.local`을 생성합니다.
+기본 `npm run dev`는 독립 데모를 실행합니다. 백엔드 연결을 점검할 때 프로젝트 루트의 `.env.local`에 다음 값을 넣고 Vite를 다시 시작합니다.
 
 ```dotenv
-VITE_API_BASE_URL=http://localhost:8080
+ENABLE_DEV_API_PROXY=true
+DEV_API_PROXY_TARGET=https://urgency-shininess-those.ngrok-free.dev
+VITE_API_BASE_URL=
 ```
 
-**URL만 입력한다고 API가 연동되지는 않습니다.** 현재 서비스 구현은 대부분 미연결 상태를 반환합니다. `VITE_` 변수는 브라우저에 포함될 수 있으므로 **비밀번호·API 비밀키·DB 접속 비밀번호를 넣지 마세요.**
+같은 노트북에서 Spring Boot를 실행하면 `DEV_API_PROXY_TARGET=http://localhost:8080`을 사용합니다. 독립 데모 설정은 `ENABLE_DEV_API_PROXY=false`입니다. 두 프록시 모드에서 브라우저는 같은 출처의 `/api`와 `/uploads`를 사용합니다. `.env.local`은 Git 제외 대상이며 인증 정보를 넣을 필요가 없습니다. [설정 예시와 GET 검증 방법](docs/api-v1.9-integration.md#개발-프록시)
 
 ### ngrok 임시 외부 공유 (개발·시연용)
 
@@ -212,44 +212,26 @@ public/
 
 S10 관련 핵심 파일: `src/pages/HandoverDemoPage.tsx`, `HandoverPage.tsx`, `src/components/HandoverPanel.tsx`, `src/hooks/useHandover.ts`, `src/data/demoHandovers.ts`, `src/services/handovers.ts`, `src/services/handoverLocation.ts`, `src/types/handover.ts`.
 
-## 8. 백엔드 협업 및 미완료 항목
+## 8. 백엔드와 화면별 연동
 
-백엔드 저장소: **[developer-sw/hanseo-lost-found-backend](https://github.com/developer-sw/hanseo-lost-found-backend)**
+팀 백엔드는 Spring Boot 3.5.16, Spring Data JPA, MySQL을 사용하며 일반 API 44개와 관리자 시연 초기화 API 1개를 제공합니다. [백엔드 저장소](https://github.com/benerd03/HS-Lost-Find-Back) · [API 명세](https://github.com/benerd03/HS-Lost-Find-Back/blob/main/API_SPEC.md)
 
-> 2026-11-20 확인 시점에 해당 저장소 공개 `main` 브랜치에는 `README.md`와 `.gitignore`만 확인되었습니다. 다른 브랜치·로컬에서의 개발 여부는 여기서 판단할 수 없습니다.
+- I2에서 `JSESSIONID` 기반 로그인·로그아웃, 새로고침 시 세션 복원, 학생·관리자 권한 분기와 세션 만료 안내를 연결합니다.
+- 신고·검색 화면 연동 시 서버의 숫자형 카테고리·건물 ID를 사용합니다. 습득물 등록은 I5에서 JPEG·PNG 업로드 정책을 적용합니다.
+- S10은 I8에서 5초 폴링과 당사자별 도보 시간을, 알림은 I9에서 30초 조회와 읽음 처리를 연결합니다.
+- 전체 메서드·경로 비교, 서버 상태 규칙, 시연 대본과 명세의 차이는 [v1.9 연동 문서](docs/api-v1.9-integration.md)에 있습니다.
 
-현재 프론트엔드의 서비스 함수는 대부분 실제 HTTP 호출 대신 `unavailable`, `sign-in-required` 등의 결과를 반환합니다. **REST 엔드포인트와 요청·응답 형식은 백엔드 팀과 협의하여 확정**해야 합니다.
-
-### 연동 우선순위
-
-1. **인증·인가** — 학생/관리자 로그인, 세션 또는 토큰, 역할·소유자 확인 및 401/403 처리
-2. **신고·조회** — 분실 신고, 습득물 사진 업로드·등록, 목록·상세 검색, 마이페이지
-3. **매칭·수령 신청** — Top 3 결과, 증빙 제출, 중복 신청·수정·취소 규칙
-4. **관리자 심사** — 주인 한 명 확정, 다른 대기 신청 거절, 습득물 상태 변경과 HANDOVER 생성의 원자성
-5. **S10 실제 전달** — 본인 전달 건 조회, 이동 가능 등록, 추천 건물, 다시 정하기, 수령완료, 서버 시간 동기화, 5초 폴링
-6. **통합 검증** — 2개 학생 계정과 관리자 계정으로 동시성·상태 정합성·GPS 권한·개인정보·모바일 시나리오 테스트
-
-### S10 API 합의가 필요한 작업
-
-| 동작 | 프론트엔드 준비 상태 | 서버에서 확정할 사항 |
-| --- | --- | --- |
-| 전달 조회·진행 건 목록 | `getById`, `listActive` 인터페이스 | 당사자 권한 검증·응답 타입 |
-| 이동 가능 등록 | `setReady`, GPS·건물 선택 타입 | `finder_ready_until`/`owner_ready_until`, 위치 취급 |
-| 추천 건물 | 결과 표시 UI | BUILDING 좌표 및 실제 거리 계산·동시성 |
-| 다시 정하기 | `resetPlace` 인터페이스 | 장소·임시 좌표·만료 시각 초기화 트랜잭션 |
-| 수령완료 | `complete` 인터페이스 | **확정된 주인만 허용**, 관련 3개 상태 원자적 변경 |
-
-실제 서비스에서 GPS를 사용하는 경우 사용자 명시 동의 후 **일회성 위치 취득**, 상대방 좌표 비공개, 임시 좌표의 최소 보존과 서버 측 삭제가 필요합니다. 건물 목록의 `mock-seosan-*` 값은 **임시 ID**이므로 운영 DB의 BUILDING ID와 매핑하기 전까지 그대로 사용하지 마세요.
-
-## 9. 최근 반영 내용 (2026-11-20)
+## 9. 주요 변경 이력
 
 | 커밋 | 반영 사항 |
 | --- | --- |
+| `8b2ae381` | API v1.1 공통 클라이언트와 41개 화면용 요청 함수 구축 |
 | `064099d8` | S10 학생 간 전달 진행 패널 및 시연 흐름 구현 |
 | `f4cfb07e` | 학생용 S1~S10·관리자용 A1~A4 구현 범위 및 API 미연동 상태 문서화 |
 | **`7c73e713`** | **모바일 홈 섹션 제목 줄바꿈 개선, ngrok 도메인 허용 설정** |
 
-최근 UI/환경 변경의 실제 수정 파일:
+모바일 홈 화면과 프론트엔드 터널 관련 파일
+
 - `src/styles/home-sections.css` — 모바일 섹션 제목 및 오른쪽 링크를 한 줄에 배치
 - `vite.config.ts` — ngrok 공개 호스트를 개발 서버 허용 목록에 추가
 
@@ -257,7 +239,7 @@ S10 관련 핵심 파일: `src/pages/HandoverDemoPage.tsx`, `HandoverPage.tsx`, 
 
 - 화면 검증과 데모 시나리오는 구현되어 있지만 **실서버 통합 테스트와 실사용자 인증 검증은 완료되지 않았습니다.**
 - S10의 역할 전환 및 건물 선택 데모는 **개발 모드 전용**입니다.
-- 실제 백엔드 계약이 확정되기 전까지 API 경로·DB 저장 성공·GPS 추천 정확도를 보장하지 않습니다.
+- 실제 계정의 세션, 변경 요청과 전달 상태 전이는 화면별 연동 단계에서 검증합니다.
 - 기존 UI 또는 데모가 정상적으로 동작하더라도 실제 데이터의 무결성·권한 보호·운영 준비가 완료되었다는 뜻은 아닙니다.
 
 ---

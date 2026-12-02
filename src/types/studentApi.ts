@@ -84,7 +84,7 @@ export interface ApiFoundItemSummary {
 
 export type ApiFoundItemsPage = ApiPage<ApiFoundItemSummary>
 
-export type ApiClaimEligibility = Exclude<FoundItemClaimEligibility['status'], 'sign-in-required'> | 'closed'
+export type ApiClaimEligibility = Exclude<FoundItemClaimEligibility['status'], 'sign-in-required'>
 
 export interface ApiFoundItemDetail extends ApiFoundItemSummary, ApiReportIds {
   description: string | null
@@ -142,4 +142,9 @@ export interface ApiClaimCreateRequest {
 export interface ApiCreatedClaim {
   claimId: ApiId
   status: 'PENDING'
+}
+
+export interface ApiCancelledClaim {
+  claimId: ApiId
+  status: 'CANCELLED'
 }

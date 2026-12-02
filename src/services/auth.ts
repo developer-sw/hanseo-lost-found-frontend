@@ -40,6 +40,6 @@ export const authApi = {
   },
 
   async logout(signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>('/api/auth/logout', { method: 'POST', json: {}, signal })
+    await apiRequest<null>('/api/auth/logout', { method: 'POST', json: {}, signal })
   },
 }

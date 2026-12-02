@@ -41,15 +41,16 @@ const eligibilityMessages = {
   'already-requested': '이미 이 습득물에 수령을 신청했습니다.',
   rejected: '이전에 거절된 습득물에는 다시 신청할 수 없습니다.',
   cancelled: '신청을 취소한 뒤에는 같은 물품에 다시 신청할 수 없습니다.',
+  closed: '주인이 확정되어 신규 수령 신청이 마감되었습니다.',
 }
 
 function getClaimUnavailable(detail: ReadyDetail, navigation: DetailNavigation) {
   const { id, status, claimEligibility } = detail.item
-  if (statuses[status].unavailable) return statuses[status].unavailable
   if (detail.source === 'api') {
-    if (claimEligibility && claimEligibility.status !== 'allowed') return eligibilityMessages[claimEligibility.status]
-    return
+    if (!claimEligibility) return '수령 신청 가능 여부를 확인할 수 없습니다.'
+    return claimEligibility.status === 'allowed' ? undefined : eligibilityMessages[claimEligibility.status]
   }
+  if (statuses[status].unavailable) return statuses[status].unavailable
 
   if (navigation.myTab === 'found' && demoMyActivity.foundReports.some((report) => report.id === id)) {
     return eligibilityMessages['own-item']

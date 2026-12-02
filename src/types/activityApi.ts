@@ -1,6 +1,6 @@
 import type { ApiDateTime, ApiId } from './api'
 import type { ClaimRequestStatus } from './claimRequest'
-import type { HandoverRecord, HandoverStatus } from './handover'
+import type { HandoverRecord, HandoverStatus, HandoverWalkEstimate } from './handover'
 import type { ApiBuilding, ApiFoundItemSummary } from './studentApi'
 
 export interface ApiMyActivitySummary {
@@ -24,7 +24,7 @@ export interface ApiMyClaim {
 }
 
 export type ApiHandoverRole = 'FINDER' | 'OWNER'
-export type ApiHandoverBuilding = Pick<ApiBuilding, 'buildingId' | 'name'>
+export type ApiHandoverBuilding = Pick<ApiBuilding, 'buildingId' | 'name'> & HandoverWalkEstimate
 
 export interface ApiHandover {
   handoverId: ApiId
@@ -71,4 +71,12 @@ export interface ApiNotification {
   isRead: boolean
   createdAt: ApiDateTime
   link: ApiNotificationLink | null
+}
+
+export interface ApiUnreadCount {
+  unreadCount: number
+}
+
+export interface ApiNotificationsMarkedRead {
+  updatedCount: number
 }

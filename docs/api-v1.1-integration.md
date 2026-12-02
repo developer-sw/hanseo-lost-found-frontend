@@ -1,6 +1,6 @@
 # API v1.1 프론트엔드 연동 준비
 
-기준은 2026-11-22자 [백엔드 API 명세서 v1.1](https://github.com/developer-sw/hanseo-lost-found-backend/blob/main/API_SPEC.md)입니다.
+2026-11-22자 v1.1 계약을 사용한 이전 개발 기록입니다. 현재 개발 기준과 설정은 [I1 · API v1.9 연동 문서](api-v1.9-integration.md)를 참고하세요. [당시 프론트엔드 커밋](https://github.com/developer-sw/hanseo-lost-found-frontend/commit/8b2ae381b9cf4c457e4b1512b6e5389d7b7c73a0)
 
 ## 실행과 데이터 소스
 

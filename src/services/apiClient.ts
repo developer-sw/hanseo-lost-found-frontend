@@ -11,7 +11,7 @@ export type ApiRequestOptions = {
 
 export type ApiErrorKind = 'bad-request' | 'invalid-credentials' | 'sign-in-required' | 'session-expired'
   | 'forbidden' | 'not-found' | 'conflict' | 'server-error' | 'http-error' | 'invalid-response'
-  | 'network-error' | 'aborted'
+  | 'network-error' | 'html-response' | 'aborted'
 
 export class ApiError extends Error {
   readonly kind: ApiErrorKind
@@ -89,6 +89,10 @@ export async function apiRequest<T>(path: `/api/${string}`, options: ApiRequestO
     raw = await response.text()
   } catch (error) {
     throw transportError(error, signal, response.status)
+  }
+
+  if (response.headers.get('content-type')?.toLowerCase().includes('text/html') || /^\s*<(?:!doctype\s+html|html)\b/i.test(raw)) {
+    throw new ApiError('html-response', 'API 대신 HTML 페이지를 받았습니다. 개발 프록시와 백엔드 접속 상태를 확인해 주세요.', { status: response.status })
   }
 
   let envelope: ApiEnvelope<unknown> | undefined

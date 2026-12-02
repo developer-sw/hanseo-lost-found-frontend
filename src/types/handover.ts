@@ -10,6 +10,19 @@ export interface HandoverBuilding {
   name: string
 }
 
+export type HandoverWalkEstimate =
+  | { method: 'WALK_GRAPH'; myWalkSeconds: number; otherWalkSeconds: number }
+  | { method: 'STRAIGHT_LINE'; myWalkSeconds: null; otherWalkSeconds: null }
+
+// The offline demo only provides the building's ID and name.
+export interface HandoverPlace extends HandoverBuilding {
+  method?: HandoverWalkEstimate['method']
+  myWalkSeconds?: number | null
+  otherWalkSeconds?: number | null
+  myWalkMinutes?: number | null
+  otherWalkMinutes?: number | null
+}
+
 export interface HandoverRecord {
   handoverId: string
   item: Pick<FoundItemDetail, 'id' | 'name' | 'category' | 'building' | 'image'> & { status: 'AWAITING_PICKUP' | 'CLAIMED' }
@@ -18,7 +31,7 @@ export interface HandoverRecord {
   status: HandoverStatus
   finderReadyUntil: string | null
   ownerReadyUntil: string | null
-  building: HandoverBuilding | null
+  building: HandoverPlace | null
   placeSetAt: string | null
   completedAt: string | null
 }

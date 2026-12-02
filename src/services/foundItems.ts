@@ -32,10 +32,10 @@ export const foundItemsApi = {
   },
 
   async update(foundItemId: ApiId, request: ApiFoundItemUpdateRequest, signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>(`/api/found-items/${foundItemId}`, { method: 'PUT', form: toFoundItemFormData(request), signal })
+    await apiRequest<null>(`/api/found-items/${foundItemId}`, { method: 'PUT', form: toFoundItemFormData(request), signal })
   },
 
   async remove(foundItemId: ApiId, signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>(`/api/found-items/${foundItemId}`, { method: 'DELETE', signal })
+    await apiRequest<null>(`/api/found-items/${foundItemId}`, { method: 'DELETE', signal })
   },
 }

@@ -28,15 +28,15 @@ export const lostItemsApi = {
     return apiRequest<ApiLostItemDetail>(`/api/lost-items/${lostItemId}`, { signal })
   },
 
-  async update(lostItemId: ApiId, request: ApiLostItemRequest, signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>(`/api/lost-items/${lostItemId}`, { method: 'PUT', json: toLostItemBody(request), signal })
+  update(lostItemId: ApiId, request: ApiLostItemRequest, signal?: AbortSignal) {
+    return apiRequest<ApiLostItemDetail>(`/api/lost-items/${lostItemId}`, { method: 'PUT', json: toLostItemBody(request), signal })
   },
 
   async remove(lostItemId: ApiId, signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>(`/api/lost-items/${lostItemId}`, { method: 'DELETE', signal })
+    await apiRequest<null>(`/api/lost-items/${lostItemId}`, { method: 'DELETE', signal })
   },
 
-  async close(lostItemId: ApiId, signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>(`/api/lost-items/${lostItemId}/close`, { method: 'PATCH', json: {}, signal })
+  close(lostItemId: ApiId, signal?: AbortSignal) {
+    return apiRequest<ApiLostItemDetail>(`/api/lost-items/${lostItemId}/close`, { method: 'PATCH', json: {}, signal })
   },
 }

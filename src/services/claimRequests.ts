@@ -1,6 +1,6 @@
 import type { ApiId } from '../types/api'
 import type { ClaimRequest, CreateClaimRequestResult, ListLinkableLostReportsResult } from '../types/claimRequest'
-import type { ApiClaimCreateRequest, ApiCreatedClaim } from '../types/studentApi'
+import type { ApiCancelledClaim, ApiClaimCreateRequest, ApiCreatedClaim } from '../types/studentApi'
 import { apiRequest } from './apiClient'
 
 export const claimRequestService = {
@@ -21,7 +21,7 @@ export const claimsApi = {
     })
   },
 
-  async cancel(claimId: ApiId, signal?: AbortSignal): Promise<void> {
-    await apiRequest<unknown>(`/api/claims/${claimId}/cancel`, { method: 'PATCH', json: {}, signal })
+  cancel(claimId: ApiId, signal?: AbortSignal) {
+    return apiRequest<ApiCancelledClaim>(`/api/claims/${claimId}/cancel`, { method: 'PATCH', json: {}, signal })
   },
 }
