@@ -1,5 +1,6 @@
 import { ADMIN_SECTIONS, getAdminSection } from '../app/adminRoutes'
 import { loginLink, protectedAudience } from '../app/authRoutes'
+import { getMatchReportId } from '../app/matchRoutes'
 import { LogoutButton } from '../components/LogoutButton'
 import { restoreSession } from '../services/session'
 import type { AuthState } from '../types/auth'
@@ -7,7 +8,7 @@ import { AdminWorkspace } from './AdminPage'
 import { PendingPage } from './PendingPage'
 
 const titles: Record<string, string> = {
-  '/found': '습득물 찾기', '/report/lost': '분실물 신고', '/report/found': '습득물 등록',
+  '/report/found': '습득물 등록',
   '/account': '알림', '/my': '내 신고·신청',
 }
 
@@ -55,7 +56,7 @@ export function sessionPage(path: string, params: URLSearchParams, auth: AuthSta
       </section>
     </AdminWorkspace>
   }
-  if (path === '/report' || audience === 'both') return
+  if (path === '/report' || path === '/report/lost' || getMatchReportId(path) || audience === 'both') return
   const title = titles[path] ?? (path.startsWith('/found/') ? '습득물 상세' : path.startsWith('/handover/') ? '전달 진행' : '자동 매칭 결과')
   return <PendingPage title={title} message="이 화면의 실제 데이터 연동을 준비하고 있습니다." />
 }

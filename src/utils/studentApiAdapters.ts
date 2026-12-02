@@ -125,9 +125,10 @@ type ApiLostItemView = Omit<MyLostReport, 'categoryId' | 'buildingId'> & ApiRepo
 export function toLostItemView(item: ApiLostItemDetail): ApiLostItemView {
   const { lostItemId, itemName, categoryId, categoryName, lostAt, buildingId, buildingName, locationDetail, description, status, createdAt } = item
   return {
-    id: String(lostItemId), itemName, categoryId, categoryName, lostAt, buildingId, buildingName, status,
+    id: String(lostItemId), itemName, categoryId, categoryName, buildingId, buildingName, status,
     locationDetail: locationDetail ?? undefined,
     placeLabel: formatPlace(buildingName, locationDetail),
+    lostAt: toApiDateTime(lostAt),
     description: description ?? undefined,
     registeredAt: createdAt,
   }

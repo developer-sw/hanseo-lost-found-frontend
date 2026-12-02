@@ -126,7 +126,7 @@
 
 .match-summary__details > div { min-inline-size: 0; }
 .match-summary__details dt { color: var(--muted); font-size: 0.875rem; }
-.match-summary__details dd { margin: 0.2rem 0 0; font-weight: 710; }
+.match-summary__details dd { margin: 0.2rem 0 0; font-weight: 710; overflow-wrap: anywhere; }
 
 .match-results { margin-block-start: 1.65rem; }
 .match-results__heading { margin-block-end: 0.85rem; }
@@ -177,6 +177,13 @@
   box-shadow: 0 4px 12px rgb(25 69 47 / 10%);
 }
 
+.match-candidate__placeholder {
+  display: grid;
+  place-items: center;
+  background: #e7f2e9;
+  color: var(--green);
+}
+
 .match-candidate__rank {
   position: absolute;
   inset: 0.85rem auto auto 0.85rem;
@@ -190,8 +197,11 @@
   white-space: nowrap;
 }
 
+.match-registration { margin-block: 0 1rem; color: var(--green-dark); font-weight: 700; }
+
 .match-candidate__body {
   display: flex;
+  overflow-wrap: anywhere;
   flex: 1;
   flex-direction: column;
   gap: 0.9rem;
@@ -274,7 +284,7 @@
   text-align: center;
 }
 
-.match-candidate__claim:disabled {
+.match-candidate__claim:is(span, :disabled) {
   flex-wrap: wrap;
   gap: 0 0.3rem;
   border-color: #e3e9e4;

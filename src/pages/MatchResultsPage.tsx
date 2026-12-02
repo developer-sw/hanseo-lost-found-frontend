@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { getMatchDemoScenario, MATCH_DEMO_PATH } from '../app/matchRoutes'
 import { Hanbi } from '../components/Hanbi'
 import { Icon } from '../components/Icon'
@@ -7,8 +7,14 @@ import { MatchReportSummary } from '../components/MatchReportSummary'
 import { MatchStateNotice } from '../components/MatchStateNotice'
 import { getDemoMatchState, MATCH_DEMO_SCENARIOS, type MatchDemoScenario } from '../data/demoMatches'
 import { DEMO_MATCH_LOST_REPORT_ID, demoMyActivity } from '../data/demoMyActivity'
-import { matchService } from '../services/matches'
-import type { MatchViewState } from '../types/match'
+import { useReadQuery } from '../hooks/useReadQuery'
+import { ApiError } from '../services/apiClient'
+import { liveAuth } from '../services/config'
+import { lostItemsApi } from '../services/lostReports'
+import { matchesApi, toMatchCandidates } from '../services/matches'
+import type { MatchResultContent, MatchViewState } from '../types/match'
+import type { ApiCreatedLostItem } from '../types/studentApi'
+import { toLostItemView } from '../utils/studentApiAdapters'
 import '../styles/match.css'
 
 function DemoControls({ scenario, example }: { scenario: MatchDemoScenario; example: string | null }) {
@@ -29,21 +35,25 @@ function DemoControls({ scenario, example }: { scenario: MatchDemoScenario; exam
   )
 }
 
-function MatchResultsPage({ state, reportId, demoScenario, demoExample = null, onRetry }: {
+function MatchResultsPage({ state, reportId, demoScenario, demoExample = null, onRetry, onRefresh, verifiedReport, registered }: {
   state: MatchViewState
   reportId?: string
   demoScenario?: MatchDemoScenario
   demoExample?: string | null
   onRetry?: () => void
+  onRefresh?: () => void
+  verifiedReport?: MatchResultContent['report']
+  registered?: boolean
 }) {
   const result = state.status === 'ready' ? state.result : undefined
-  // Keep the supplied ranking. Exclude zero-point results before applying the display limit.
-  const candidates = result?.candidates.filter(({ score }) => score > 0).slice(0, 3) ?? []
+  const report = result?.report ?? verifiedReport
+  const candidates = result?.candidates ?? []
   const isEmpty = state.status === 'ready' && candidates.length === 0
-  const title = isEmpty ? '아직 비슷한 습득물이 없어요.' : candidates.length ? '비슷한 습득물을 찾았어요!' : '자동 매칭 결과'
-  const emptyMessage = demoScenario && result?.report.status === 'CLOSED'
-    ? '종료한 예시 신고에 표시할 추천 결과가 없습니다.'
-    : '새로운 습득물이 등록되면 다시 확인할 수 있어요.'
+  const title = candidates.length ? '비슷한 습득물을 찾았어요!'
+    : isEmpty && demoScenario ? '아직 비슷한 습득물이 없어요.' : '자동 매칭 결과'
+  const emptyMessage = demoScenario
+    ? result?.report.status === 'CLOSED' ? '종료한 예시 신고에 표시할 추천 결과가 없습니다.' : '새로운 습득물이 등록되면 다시 확인할 수 있어요.'
+    : '아직 비슷한 습득물이 등록되지 않았어요. 나중에 다시 확인해 보세요.'
   const intro = isEmpty
     ? emptyMessage
     : candidates.length ? '신고하신 분실물과 비슷한 습득물을 확인해 보세요.' : undefined
@@ -59,7 +69,8 @@ function MatchResultsPage({ state, reportId, demoScenario, demoExample = null, o
       </header>
 
       {demoScenario && <DemoControls scenario={demoScenario} example={demoExample} />}
-      {result && <MatchReportSummary report={result.report} />}
+      {registered && <p className="match-registration" role="status">분실 신고를 등록했습니다.</p>}
+      {report && <MatchReportSummary report={report} />}
 
       {candidates.length > 0 && (
         <section className="match-results" aria-labelledby="match-results-title">
@@ -80,6 +91,7 @@ function MatchResultsPage({ state, reportId, demoScenario, demoExample = null, o
       {state.status !== 'ready' && <MatchStateNotice status={state.status} isDemo={Boolean(demoScenario)} onRetry={onRetry} />}
 
       <footer className="match-footer">
+        {onRefresh && state.status === 'ready' && <button className="secondary-link" type="button" onClick={onRefresh}>후보 다시 조회</button>}
         <a className="secondary-link" href="/found"><Icon name="search" size={18} />다른 습득물 검색하기</a>
         <a className="primary-link" href="/my?tab=reports">내 신고·신청으로 이동</a>
       </footer>
@@ -102,25 +114,49 @@ export function DemoMatchResultsPage({ params }: { params: URLSearchParams }) {
   return <MatchResultsPage state={state} demoScenario="empty" demoExample={example} />
 }
 
-export function ReportMatchResultsPage({ reportId }: { reportId: string }) {
-  const [state, setState] = useState<MatchViewState>({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+function matchError(error: unknown): MatchViewState {
+  if (error instanceof ApiError && error.status === 403) return { status: 'forbidden' }
+  if (error instanceof ApiError && error.status === 404) return { status: 'not-found' }
+  return { status: 'error' }
+}
 
-  useEffect(() => {
-    let active = true
+export function ReportMatchResultsPage({ reportId, receipt }: { reportId: string; receipt?: ApiCreatedLostItem }) {
+  const id = Number(reportId)
+  const validId = /^\d+$/.test(reportId) && Number.isSafeInteger(id) && id > 0
+  const [useReceipt, setUseReceipt] = useState(Boolean(receipt))
 
-    matchService.getByReportId(reportId).then(
-      (result) => { if (active) setState(result) },
-      () => { if (active) setState({ status: 'error' }) },
-    )
+  const loadReport = useCallback(async (signal: AbortSignal) => toLostItemView(await lostItemsApi.getById(id, signal)), [id])
+  const report = useReadQuery(loadReport, liveAuth && validId)
+  const loadMatches = useCallback(async (signal: AbortSignal) => {
+    return toMatchCandidates(useReceipt && receipt ? receipt : await matchesApi.getByReportId(id, signal))
+  }, [id, receipt, useReceipt])
+  const matches = useReadQuery(loadMatches, report.result.status === 'ready')
 
-    return () => { active = false }
-  }, [reportId, attempt])
-
-  function retry() {
-    setState({ status: 'loading' })
-    setAttempt((current) => current + 1)
+  function refreshMatches() {
+    setUseReceipt(false)
+    matches.retry()
   }
 
-  return <MatchResultsPage state={state} reportId={reportId} onRetry={retry} />
+  if (!liveAuth) return <MatchResultsPage state={{ status: 'unavailable' }} />
+
+  let state: MatchViewState = { status: 'loading' }
+  if (!validId) state = { status: 'not-found' }
+  else if (report.result.status === 'error') state = matchError(report.result.error)
+  else if (report.result.status === 'ready') {
+    if (matches.result.status === 'error') state = matchError(matches.result.error)
+    else if (matches.result.status === 'ready') state = {
+      status: 'ready',
+      result: { report: report.result.data, candidates: matches.result.data },
+    }
+  }
+  const mayShowReport = state.status !== 'forbidden' && state.status !== 'not-found'
+
+  return <MatchResultsPage
+    reportId={reportId}
+    state={state}
+    verifiedReport={mayShowReport && report.result.status === 'ready' ? report.result.data : undefined}
+    registered={mayShowReport && Boolean(receipt)}
+    onRetry={report.result.status === 'error' ? report.retry : refreshMatches}
+    onRefresh={refreshMatches}
+  />
 }

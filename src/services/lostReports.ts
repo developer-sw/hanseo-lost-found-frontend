@@ -1,17 +1,12 @@
 import type { ApiId } from '../types/api'
-import type { LostReportRequest } from '../types/lostReport'
 import type { ApiCreatedLostItem, ApiLostItemDetail, ApiLostItemRequest } from '../types/studentApi'
 import { toApiDateTime } from '../utils/apiDateTime'
 import { apiRequest } from './apiClient'
+import { catalogApi } from './catalog'
 
-export type CreateLostReportResult =
-  | { status: 'unavailable' }
-  | { status: 'created'; reportId: string }
-
-export const lostReportService = {
-  async create(_request: LostReportRequest): Promise<CreateLostReportResult> {
-    return { status: 'unavailable' }
-  },
+export function readLostReportCatalog(signal: AbortSignal) {
+  return Promise.all([catalogApi.listCategories(signal), catalogApi.listBuildings(signal)])
+    .then(([categories, buildings]) => ({ categories, buildings }))
 }
 
 function toLostItemBody(request: ApiLostItemRequest): ApiLostItemRequest {

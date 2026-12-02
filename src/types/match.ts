@@ -1,4 +1,5 @@
 import type { FoundCategory, FoundItem } from './foundItem'
+import type { toLostItemView, toMatchCandidateView } from '../utils/studentApiAdapters'
 
 export interface MatchCandidate extends Omit<FoundItem, 'registeredAt'> {
   score: number
@@ -15,12 +16,8 @@ export interface MatchReportSummary {
 }
 
 export interface MatchResultContent {
-  report: MatchReportSummary
-  candidates: readonly MatchCandidate[]
-}
-
-export interface MatchResult extends MatchResultContent {
-  reportId: string
+  report: MatchReportSummary | ReturnType<typeof toLostItemView>
+  candidates: readonly (MatchCandidate | ReturnType<typeof toMatchCandidateView>)[]
 }
 
 type MatchFailure = { status: 'error' | 'not-found' | 'forbidden' | 'unavailable' }
@@ -28,8 +25,4 @@ type MatchFailure = { status: 'error' | 'not-found' | 'forbidden' | 'unavailable
 export type MatchViewState =
   | { status: 'ready'; result: MatchResultContent }
   | { status: 'loading' }
-  | MatchFailure
-
-export type MatchRequestResult =
-  | { status: 'ready'; result: MatchResult }
   | MatchFailure

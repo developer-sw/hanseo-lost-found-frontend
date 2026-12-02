@@ -1,14 +1,20 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { getMatchResultPath, MATCH_DEMO_PATH } from '../app/matchRoutes'
+import { MATCH_DEMO_PATH } from '../app/matchRoutes'
 import { campusBuildings } from '../data/campusBuildings'
 import { CATEGORY_LABELS } from '../data/categories'
-import { lostReportService } from '../services/lostReports'
+import { ApiError } from '../services/apiClient'
+import { lostItemsApi } from '../services/lostReports'
 import type { LostReportFields, LostReportRequest } from '../types/lostReport'
 import type { MyActivityMutationResult, MyLostReport } from '../types/myActivity'
+import type { ApiCreatedLostItem } from '../types/studentApi'
 import {
   formatKoreanDateTimeInput,
   LOCATION_DETAIL_MAX_LENGTH,
+  LOST_ITEM_DESCRIPTION_MAX_LENGTH,
+  LOST_ITEM_NAME_MAX_LENGTH,
+  validateApiLostReport,
   validateLostReport,
+  type LostReportCatalog,
   type LostReportErrors,
 } from '../utils/lostReportValidation'
 import { getMyActivityMutationFeedback } from '../utils/myActivityFeedback'
@@ -16,6 +22,7 @@ import { ReportActions } from './ReportActions'
 import { ReportField } from './ReportField'
 
 interface LostReportFormProps {
+  registration?: { catalog: LostReportCatalog; onCreated: (result: ApiCreatedLostItem) => void }
   edit?: {
     initial: MyLostReport
     onSave: (request: LostReportRequest) => Promise<MyActivityMutationResult>
@@ -35,7 +42,7 @@ const koreanDateTime = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul',
 })
 
-export function LostReportForm({ edit }: LostReportFormProps = {}) {
+export function LostReportForm({ edit, registration }: LostReportFormProps = {}) {
   const initial = edit?.initial
   const returnHref = edit?.returnHref ?? '/my?tab=lost'
   const [errors, setErrors] = useState<LostReportErrors>({})
@@ -44,7 +51,12 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
   const [preview, setPreview] = useState<LostReportRequest | null>(null)
   const [feedback, setFeedback] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const pending = useRef(false)
   const reviewTitleRef = useRef<HTMLHeadingElement>(null)
+  const categories = registration?.catalog.categories.map(({ categoryId, name }) => ({ id: String(categoryId), name }))
+    ?? Object.entries(CATEGORY_LABELS).map(([id, name]) => ({ id, name }))
+  const buildings = registration?.catalog.buildings.map(({ buildingId, name }) => ({ id: String(buildingId), name }))
+    ?? campusBuildings
 
   function clearFieldFeedback(field: keyof LostReportFields) {
     setErrors((current) => current[field] ? { ...current, [field]: undefined } : current)
@@ -54,20 +66,23 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isSubmitting) return
+    if (pending.current) return
 
     const form = event.currentTarget
     const data = new FormData(form)
     const read = (field: keyof LostReportFields) => String(data.get(field) ?? '')
     const now = new Date()
-    const validation = validateLostReport({
+    const fields = {
       itemName: read('itemName'),
       categoryId: read('categoryId'),
       lostAt: read('lostAt'),
       buildingId: read('buildingId'),
       locationDetail: read('locationDetail'),
       description: read('description'),
-    }, now)
+    }
+    const validation = registration
+      ? { mode: 'api' as const, ...validateApiLostReport(fields, registration.catalog, now) }
+      : { mode: 'demo' as const, ...validateLostReport(fields, now) }
 
     setPreview(null)
     setFeedback('')
@@ -88,8 +103,18 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
     }
 
     setErrors({})
+    pending.current = true
     setIsSubmitting(true)
     try {
+      if (validation.mode === 'api' && registration) {
+        const result = await lostItemsApi.create(validation.request)
+        if (!Number.isSafeInteger(result?.lostItemId) || result.lostItemId < 1) {
+          throw new ApiError('invalid-response', '등록 응답의 신고 번호를 확인할 수 없습니다.')
+        }
+        registration.onCreated(result)
+        return
+      }
+      if (validation.mode !== 'demo') return
       if (edit) {
         const result = await edit.onSave(validation.request)
         if (result.status === 'success') {
@@ -101,12 +126,6 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
           setFeedback(getMyActivityMutationFeedback(result.status))
           return
         }
-      } else {
-        const result = await lostReportService.create(validation.request)
-        if (result.status === 'created') {
-          window.location.assign(getMatchResultPath(result.reportId))
-          return
-        }
       }
 
       setPreview(validation.request)
@@ -114,9 +133,21 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
         ? '데모 수정 미리보기입니다. 변경한 내용은 서버에 저장되지 않았습니다.'
         : '데모 미리보기입니다. 입력한 내용은 서버에 저장되지 않았습니다.')
       requestAnimationFrame(() => reviewTitleRef.current?.focus())
-    } catch {
-      setFeedback(edit ? '신고 수정 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.' : '신고를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    } catch (error) {
+      if (!registration) {
+        setFeedback(edit ? '신고 수정 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.' : '신고를 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      } else if (error instanceof ApiError && error.code === 'FUTURE_DATE') {
+        setErrors({ lostAt: '분실 일시는 현재보다 나중일 수 없습니다.' })
+        form.querySelector<HTMLInputElement>('[name="lostAt"]')?.focus()
+      } else if (error instanceof ApiError && error.kind === 'bad-request') {
+        setFeedback(error.message)
+      } else if (error instanceof ApiError && error.kind === 'forbidden') {
+        setFeedback('학생 계정으로 분실물을 신고할 수 있습니다.')
+      } else {
+        setFeedback('등록 결과를 확인하지 못했습니다. 이미 저장됐을 수 있으니 다시 등록하기 전에 신고 여부를 확인해 주세요.')
+      }
     } finally {
+      pending.current = false
       setIsSubmitting(false)
     }
   }
@@ -132,9 +163,9 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
   const initialTimestamp = initial ? Date.parse(initial.lostAt) : NaN
 
   return (
-    <form className="report-form" method="post" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting} aria-describedby={edit ? edit.noticeId : 'lost-report-demo-notice'}>
+    <form className="report-form" method="post" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting} aria-describedby={edit ? edit.noticeId : 'lost-report-notice'}>
       <div className="report-fields">
-        <ReportField id="lost-item-name" label="물품명" error={errors.itemName} className="report-field--wide" required>
+        <ReportField id="lost-item-name" label="물품명" error={errors.itemName} hint={registration ? `최대 ${LOST_ITEM_NAME_MAX_LENGTH}자` : undefined} className="report-field--wide" required>
           {(control) => <input {...control} name="itemName" type="text" defaultValue={initial?.itemName} placeholder="예: 에어팟 프로, 검정색 지갑, 학생증" onChange={() => clearFieldFeedback('itemName')} />}
         </ReportField>
 
@@ -142,7 +173,7 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
           {(control) => (
             <select {...control} name="categoryId" defaultValue={initial?.categoryId ?? ''} onChange={() => clearFieldFeedback('categoryId')}>
               <option value="">카테고리 선택</option>
-              {Object.entries(CATEGORY_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           )}
         </ReportField>
@@ -166,7 +197,7 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
           {(control) => (
             <select {...control} name="buildingId" defaultValue={initial?.buildingId ?? ''} onChange={() => clearFieldFeedback('buildingId')}>
               <option value="">건물 선택</option>
-              {campusBuildings.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+              {buildings.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
             </select>
           )}
         </ReportField>
@@ -185,7 +216,8 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
               defaultValue={initial?.locationDetail}
               placeholder="예: 2층 강의실 앞, 정문 근처"
               onChange={(event) => {
-                setLocationDetailLength([...event.currentTarget.value].length)
+                const value = event.currentTarget.value
+                setLocationDetailLength(registration ? value.trim().length : [...value].length)
                 clearFieldFeedback('locationDetail')
               }}
             />
@@ -195,7 +227,9 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
         <ReportField
           id="lost-description"
           label="물품 설명 (선택)"
-          hint="색상이나 스티커처럼 물건을 구별할 수 있는 특징을 적어 주세요."
+          hint={registration
+            ? `색상이나 스티커처럼 물건을 구별할 수 있는 특징을 적어 주세요. 최대 ${LOST_ITEM_DESCRIPTION_MAX_LENGTH}자`
+            : '색상이나 스티커처럼 물건을 구별할 수 있는 특징을 적어 주세요.'}
           error={errors.description}
           className="report-field--wide"
         >
@@ -231,7 +265,7 @@ export function LostReportForm({ edit }: LostReportFormProps = {}) {
         </section>
       )}
 
-      <ReportActions isSubmitting={isSubmitting} cancelHref={edit ? returnHref : undefined} submitLabel={edit ? '수정 내용 확인' : undefined} />
+      <ReportActions isSubmitting={isSubmitting} busyLabel={registration ? '신고 등록 중…' : undefined} cancelHref={edit ? returnHref : undefined} submitLabel={edit ? '수정 내용 확인' : undefined} />
     </form>
   )
 }

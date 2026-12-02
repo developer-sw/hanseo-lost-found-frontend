@@ -1,4 +1,5 @@
-import { Fragment, lazy, Suspense } from 'react'
+import { Fragment, lazy, Suspense, useState } from 'react'
+import type { ApiCreatedLostItem } from '../types/studentApi'
 import { ActiveHandoverShortcut } from '../components/ActiveHandoverShortcut'
 import { Header } from '../components/Header'
 import { LoginForm } from '../components/LoginForm'
@@ -23,10 +24,25 @@ import { sessionPage } from '../pages/SessionPage'
 import { getAdminSection } from './adminRoutes'
 import { getFoundItemId } from './foundItemRoutes'
 import { getHandoverId, HANDOVER_DEMO_PATH } from './handoverRoutes'
-import { getMatchReportId, MATCH_DEMO_PATH } from './matchRoutes'
+import { getMatchReportId, getMatchResultPath, MATCH_DEMO_PATH } from './matchRoutes'
 
 const AdminDemoPage = import.meta.env.DEV ? lazy(() => import('../pages/AdminDemoPage')) : undefined
 const HandoverDemoPage = import.meta.env.DEV ? lazy(() => import('../pages/HandoverDemoPage')) : undefined
+
+function LostReportFlow({ reportId }: { reportId?: string }) {
+  const [receipt, setReceipt] = useState<ApiCreatedLostItem>()
+
+  function onCreated(result: ApiCreatedLostItem) {
+    window.history.replaceState(null, '', getMatchResultPath(String(result.lostItemId)))
+    setReceipt(result)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+
+  const receiptId = receipt ? String(receipt.lostItemId) : undefined
+  const activeId = reportId ?? receiptId
+  if (!activeId) return <LostReportPage onCreated={liveAuth ? onCreated : undefined} />
+  return <ReportMatchResultsPage key={activeId} reportId={activeId} receipt={activeId === receiptId ? receipt : undefined} />
+}
 
 function renderPage(pathname: string, params: URLSearchParams) {
   if (HandoverDemoPage && pathname === HANDOVER_DEMO_PATH) {
@@ -54,7 +70,7 @@ function renderPage(pathname: string, params: URLSearchParams) {
         </PendingPage>
       )
     case '/report/lost':
-      return <LostReportPage />
+      return <LostReportFlow />
     case MATCH_DEMO_PATH:
       return !liveAuth || import.meta.env.DEV ? <DemoMatchResultsPage params={params} />
         : <PendingPage title="페이지를 찾을 수 없습니다" message="주소를 확인하거나 홈으로 돌아가 주세요." />
@@ -78,7 +94,7 @@ function renderPage(pathname: string, params: URLSearchParams) {
       )
     default: {
       const reportId = getMatchReportId(pathname)
-      if (reportId) return <ReportMatchResultsPage key={reportId} reportId={reportId} />
+      if (reportId) return <LostReportFlow reportId={reportId} />
 
       if (pathname.startsWith('/found/')) {
         const itemId = getFoundItemId(pathname)

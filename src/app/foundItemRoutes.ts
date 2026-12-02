@@ -89,9 +89,9 @@ export function getFoundItemPath(id: string, context?: FoundItemLinkContext) {
   return path
 }
 
-export function getFoundItemNavigation(params: URLSearchParams): FoundItemNavigation {
+export function getFoundItemNavigation(params: URLSearchParams, apiMode = false): FoundItemNavigation {
   const source = params.get('source')
-  if (source === 'my') {
+  if (!apiMode && source === 'my') {
     const tab = params.get('tab')
     if (tab === 'found' || tab === 'claims') {
       return {
@@ -101,7 +101,7 @@ export function getFoundItemNavigation(params: URLSearchParams): FoundItemNaviga
         myTab: tab,
       }
     }
-  } else if (source === 'match-demo') {
+  } else if (!apiMode && source === 'match-demo') {
     const scenario = getMatchDemoScenario(params.get('scenario'))
     if (scenario) {
       return {
@@ -112,7 +112,7 @@ export function getFoundItemNavigation(params: URLSearchParams): FoundItemNaviga
     }
   } else {
     const lostReportId = params.get('lostReportId')
-    if (isPathId(lostReportId)) {
+    if (isPathId(lostReportId) && (!apiMode || (/^\d+$/.test(lostReportId) && Number.isSafeInteger(Number(lostReportId)) && Number(lostReportId) > 0))) {
       return {
         backHref: getMatchResultPath(lostReportId),
         backLabel: '매칭 결과로 돌아가기',

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { getFoundItemNavigation, getFoundSearchParams } from '../app/foundItemRoutes'
+import { getFoundItemNavigation } from '../app/foundItemRoutes'
 import { ClaimRequestDialog } from '../components/ClaimRequestDialog'
 import { FoundItemPhoto } from '../components/FoundItemPhoto'
 import { Icon, type IconName } from '../components/Icon'
@@ -197,7 +197,7 @@ export function FoundItemDetailPage({ itemId, params }: {
   const auth = useAuth()
   const numericId = Number(itemId)
   const validId = Boolean(itemId && (!liveAuth || (/^\d+$/.test(itemId) && Number.isSafeInteger(numericId) && numericId > 0)))
-  const navigation = getFoundItemNavigation(liveAuth ? getFoundSearchParams(params) : params)
+  const navigation = getFoundItemNavigation(params, liveAuth)
   const read = useCallback(async (signal: AbortSignal): Promise<FoundItemDetailResult | ApiDetail> => {
     if (!itemId) return { status: 'not-found' }
     if (!liveAuth) return foundItemService.getById(itemId)

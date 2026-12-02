@@ -1,9 +1,9 @@
 import { useId } from 'react'
 import { CATEGORY_LABELS } from '../data/categories'
-import type { MatchReportSummary as MatchReport } from '../types/match'
+import type { MatchResultContent } from '../types/match'
 import { KoreanDateTime } from './KoreanDateTime'
 
-export function MatchReportSummary({ report }: { report: MatchReport }) {
+export function MatchReportSummary({ report }: { report: MatchResultContent['report'] }) {
   const headingId = useId()
 
   return (
@@ -22,7 +22,7 @@ export function MatchReportSummary({ report }: { report: MatchReport }) {
         </div>
         <div>
           <dt>카테고리</dt>
-          <dd>{CATEGORY_LABELS[report.categoryId]}</dd>
+          <dd>{'categoryName' in report ? report.categoryName : CATEGORY_LABELS[report.categoryId]}</dd>
         </div>
         <div>
           <dt>분실 일시</dt>
