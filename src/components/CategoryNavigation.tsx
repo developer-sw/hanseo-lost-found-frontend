@@ -1,4 +1,6 @@
 import { CATEGORY_LABELS } from '../data/foundItems'
+import type { ApiCategory } from '../types/studentApi'
+import { toUiFoundCategory } from '../utils/studentApiAdapters'
 import { Icon, type IconName } from './Icon'
 import '../styles/home-sections.css'
 
@@ -10,11 +12,20 @@ const shortcuts = [
   { label: '더보기', icon: 'more', href: '/found' },
 ] satisfies { label: string; icon: IconName; href: string }[]
 
-export function CategoryNavigation() {
+const icons = {
+  electronics: 'headphones', wallets: 'wallet', bags: 'backpack', clothing: 'shirt', other: 'box',
+} satisfies Record<string, IconName>
+
+export function CategoryNavigation({ categories }: { categories?: readonly ApiCategory[] } = {}) {
+  const links = categories?.map(({ categoryId, name }) => ({
+    label: name,
+    href: '/found?category=' + categoryId,
+    icon: icons[toUiFoundCategory(name) ?? 'other'],
+  })) ?? shortcuts
   return (
     <nav className="category-navigation" aria-label="습득물 카테고리">
       <ul>
-        {shortcuts.map(({ label, icon, href }) => (
+        {links.map(({ label, icon, href }) => (
           <li key={href}>
             <a href={href}>
               <span className="category-navigation__icon">

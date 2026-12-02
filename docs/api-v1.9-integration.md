@@ -1,4 +1,98 @@
-# I1 · API v1.9 연동 기록
+# API v1.9 프론트엔드 연동 기록
+
+## I3 · 홈, 습득물 검색(S6), 상세(S7) 조회
+
+통합 전 프론트엔드 기준 커밋은 `c887df02926421ee18241373e563d91ef0f5f5b3`, 검증한 백엔드 커밋은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. 기획 확정안 FR-03, 초기 API 명세 v1의 조회 계약, v1.9 명세와 Spring 조회 구현을 대조했다. [API v1.9](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [습득물 Controller·DTO·Service](https://github.com/benerd03/HS-Lost-Find-Back/tree/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/founditem)
+
+| 조회 | 화면 동작 |
+| --- | --- |
+| GET `/api/found-items?size=3` | 로그인한 홈에서 등록순 상위 3건, 사진·분류·장소·습득 일시·상태 표시 |
+| GET `/api/categories`, GET `/api/buildings` | 서버 ID로 홈 카테고리 및 S6 건물·카테고리 필터 구성 |
+| GET `/api/found-items` | keyword, buildingId, categoryId, page, size 전송. 응답의 items, page, size, totalCount로 화면과 페이지 이동 구성 |
+| GET `/api/found-items/{id}` | 상세, 사진 확대·대체 화면, 소유·신청 이력·상태별 안내 |
+| GET `/api/me/summary`, GET `/api/me/handovers` | 학생 홈에서 진행 중 건수를 조회하고, 최신 전달이 있으면 기존 S10 경로로 이동. 전달 데이터 및 조작 화면 연결은 후속 단계에서 진행 |
+
+### 계약과 화면에 반영한 차이
+
+- 정렬은 서버의 `createdAt DESC, id DESC`를 따른다. 목록 DTO는 `foundAt`을 제공하므로 실제 홈과 검색 카드에 ‘습득 일시’를 날짜 앞에 표시한다. 서버가 오프셋 없이 보내는 교내 현지 시각은 Asia/Seoul로 해석한다.
+- 검색은 건물·카테고리 ID 일치와 물품명·설명 키워드 부분 일치를 AND로 조합한다. 삭제 및 CLAIMED 건은 목록에서 제외되고, 삭제되지 않은 CLAIMED 상세는 조회할 수 있다. 페이지 번호는 0부터 시작하고 서버의 size 범위는 1~100이다.
+- 최신 상세 DTO는 초기 v1 PDF의 `isMine`, `myClaimStatus`에 `claimEligibility`를 추가했다. 실제로 관리자 상세 응답도 `allowed`를 반환한다. 화면에서는 학생 역할, 소유권, 신청 이력, 물품 상태 및 서버 판정을 모두 확인한다. 신청 가능한 학생에게는 제출 준비 안내를 제공한다.
+- 상세 DTO에는 습득자의 이름·전화번호가 없다. 사진은 공통 설정을 거쳐 `/uploads/...`로 표시하며 사진이 없거나 로드에 실패하면 대체 UI를 표시한다.
+- 완료 건 제외, 상세 접근 권한, 페이지 규칙은 v1.9 명세와 구현이 일치했다. 운영 화면은 접근이 확인된 뒤 조회하며 오류 발생 시 메시지와 재시도를 표시한다.
+
+### 검증 결과
+
+| 환경 | 확인 결과 |
+| --- | --- |
+| 실제 공유 Spring Boot · 로컬 Vite 프록시 · Chrome | 카테고리 5개·건물 17개, 최근 3건, 검색 전체 13건 확인. 키워드·건물·카테고리·복합 조건, 빈 결과, size=1의 다음 페이지, 상세에서 URL 조건 복원, 없는 ID 404, 이미지 다운로드·표시 확인 |
+| 실제 세션 | 비로그인 홈의 공개 카탈로그와 보호 목록 401, 학생·습득자·관리자 상세와 새로고침·로그아웃 확인. 학생은 신청 안내, 본인 습득물은 차단, 관리자는 학생 전용 안내. 학생 요약은 응답 건수와 일치했고 확인 계정의 진행 중 전달은 0건 |
+| 로컬 모의 API · Chrome | 375·390·430·768·1440px에서 긴 이름·건물명, 하단 내비게이션과 페이지 버튼, 빈 목록·오류·재시도, 누락·깨진 사진, 진행 중 전달 링크, 기존 신청·수령대기·수령완료, 늦은 검색 응답과 브라우저 앞뒤 이동 확인 |
+| 데모 · Chrome | 1440·390px에서 S1~S10과 A1~A4 및 신고→매칭→상세→신청 미리보기, 습득 사진, 양측 전달 완료 확인. API·업로드 요청과 페이지 오류 0건 |
+| 개발·정적 검사 | Vite 실행, demo·api 빌드, lint, Node 테스트 11건. 기존 인증 테스트 7건과 I3 조회 테스트 4건 |
+
+2026-12-02 통합 검토에서 검색 조건을 비운 `GET /api/found-items?size=100`과 관리자 목록·집계를 대조했다. 관리자 목록 14건은 보관중 12건, 수령신청 1건, 수령대기 0건, 수령완료 1건이었다. 두 목록의 물품 ID를 비교한 결과 학생 검색에서 빠진 물품은 수령완료 1건이었다. 시연 대본의 14건과 검색의 13건은 이 상태 필터로 설명된다. [시연 대본](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/docs/DEMO_SCENARIO.md) · [검색 조건](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/founditem/FoundItemSearch.java)
+
+실제 서버가 제공한 시연용 사진이 개발 프록시의 `/uploads`를 통해 표시되는지 확인했다. Chrome의 375·390·430px 화면에서 끝까지 스크롤했을 때 홈 마지막 카드, 목록의 다음 페이지 버튼, 상세의 수령 신청 버튼이 하단 고정 메뉴 위에 보였다. 768·1440px에서도 목록과 상세에 가로 넘침이 없었다.
+
+두 Chrome 탭에서 같은 물품 상세를 열어 학생 로그아웃 후 내용이 사라지고, 관리자 로그인 후 학생 전용 신청 버튼이 비활성화되는 것을 확인했다. 관리자 탭을 새로고침한 뒤에도 역할이 유지됐다. 원격 터널의 일시적인 TLS 연결 중단 후 재검증에서 학생·관리자 로그아웃 모두 200, 로그아웃 직후 보호 목록은 401이었다.
+
+### 재현과 미완료 검증
+
+1. 아래 개발 프록시 표의 API 모드로 Vite를 시작한다. 기존 학생 계정으로 로그인 후 홈에서 실제 카테고리를 선택한다.
+2. `/found?size=1`에서 다음 페이지를 열고 카드의 상세로 이동한 뒤 목록으로 돌아온다. 필터·페이지가 URL에 보존된다. 필터를 새로 제출하면 첫 페이지에서 시작한다.
+3. `npm test`로 API 응답 변환과 오류, 검색 파라미터·페이지, 수령 신청 판정, 취소 요청을 재검증한다. `VITE_DATA_MODE=demo`로 재시작하면 독립 시연 화면을 확인할 수 있다.
+
+공유 DB에서 로그인·로그아웃과 조회를 검증했다. 실제 신규 가입, 30분 만료, 발표용 스마트폰에서의 쿠키 왕복은 I2에서 이월한다. 이미 신청한 물품·수령대기·수령완료 화면 및 진행 중 전달 링크는 모의 환경으로 검증했다.
+
+다음 실제 연동은 I4 분실 신고·자동 매칭이다. I5에서는 습득 신고와 사진 업로드, I6에서는 S8의 소유 증빙 및 수령 신청 저장을 연결한다. 현재 실제 상세 화면은 신청 가능 여부와 안내까지만 제공한다.
+
+I2·I3는 App.tsx, HomePage.tsx, studentApiAdapters.ts, package.json, README.md와 이 문서를 함께 변경했다. SessionPage.tsx는 I2의 접근 제어에서 S6·S7 조회로 이어진다.
+
+| I3 변경 파일 | 내용 |
+| --- | --- |
+| `src/pages/HomePage.tsx`, `FoundItemsPage.tsx`, `FoundItemDetailPage.tsx`, `SessionPage.tsx` | 실제 홈·목록·상세 조회, 접근 제어와 오류 상태 |
+| `src/components/ActionCards.tsx`, `CategoryNavigation.tsx`, `RecentFoundItems.tsx`, `FoundItemCard.tsx` | 실제 카테고리·물품 카드 및 전달 경로 |
+| `src/app/App.tsx`, `foundItemRoutes.ts`, `src/hooks/useReadQuery.ts` | 화면 연결, URL 검색 조건 및 요청 취소 |
+| `src/services/foundItems.ts`, `src/utils/studentApiAdapters.ts`, `claimEligibility.ts`, `src/types/foundItem.ts` | 조회 응답 변환과 신청 가능 조건 |
+| `src/styles/global.css`, `home-sections.css`, `tests/found-items.test.mjs`, `package.json`, `README.md`, 이 문서 | 반응형 스타일, 테스트, 재현·검증 기록 |
+
+## I2 · 실제 세션 인증
+
+2026-12-02 기준 프론트엔드 `main`은 `c887df02926421ee18241373e563d91ef0f5f5b3`, 백엔드 `main`은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. 백엔드의 인증 컨트롤러, 가입 요청 검증, API 명세와 팀 시연 시나리오를 기준으로 확인했다. [인증 소스](https://github.com/benerd03/HS-Lost-Find-Back/tree/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/auth)
+
+### 실행과 접근 권한
+
+- 기본값 `VITE_DATA_MODE=demo`는 S1~S10·A1~A4의 독립 시연용이다. 실제 세션을 사용하려면 `.env.local`에 `VITE_DATA_MODE=api`를 설정하고 아래 개발 프록시 표에서 대상을 선택한 뒤 Vite를 재시작한다. 빌드 시에도 데이터 모드가 결정된다.
+- 실제 모드에서는 홈·이용 안내·로그인·학생 가입이 공개된다. 습득물 검색·상세는 인증된 양쪽 역할, 신고·내 신청·전달은 학생, 관리자 레이아웃은 관리자에게 제공한다. 업무 화면에는 실제 데이터 연동 전까지 준비 안내를 표시한다. 명시적인 개발 시연 경로는 예시 데이터만 사용한다.
+- 학생은 로그인 전에 요청했던 허용된 내부 경로 또는 홈으로, 관리자는 대시보드로 이동한다. 계정 메뉴의 로그아웃으로 세션을 종료한 뒤 다른 역할로 로그인할 수 있다.
+
+### 인증 요청과 상태
+
+| 요청 | 성공 처리 | 오류 처리 |
+| --- | --- | --- |
+| POST `/api/auth/signup` | 201과 가입 학번 확인 후 폼 초기화, 로그인 링크 제공 | 8자리 학번, 비밀번호 영문·숫자 8~64자, 이름 30자·학과 50자 이내, 010-0000-0000 형식 검사. 중복은 학번 필드로 포커스, 서버 검증 실패는 메시지 표시 |
+| POST `/api/auth/login` | 학번·관리자 ID를 loginId로 변환하고 응답 역할로 이동 | LOGIN_FAILED는 계정·비밀번호 공통 오류, 네트워크 실패는 별도 안내 |
+| GET `/api/auth/me` | 페이지 시작·브라우저 뒤로 가기 캐시 복귀 시 계정 복원 | 확인 중에는 보호 화면을 가리고, 서버 오류 시 재시도 제공 |
+| POST `/api/auth/logout` | 성공 응답 후 계정 상태 해제, 보호 요청 무효화, 로그인 화면 이동 | 연결 실패는 현재 계정과 재시도 가능한 로그아웃 버튼 유지 |
+
+`src/services/session.ts`와 `useAuth`가 확인 중·비로그인·학생/관리자·만료·확인 실패를 공유한다. 인증 판단은 서버 응답을 따른다. 브라우저가 HttpOnly 쿠키를 관리하고 공통 클라이언트는 credentials를 포함하며 사용자별 응답의 HTTP 캐싱을 끈다. 보호 요청의 LOGIN_REQUIRED와 SESSION_EXPIRED는 현재 사용자 상태를 해제한다. FORBIDDEN은 해당 요청의 권한 오류로 처리한다. 로그인 실패는 다른 요청의 세션 상태를 바꾸지 않는다.
+
+계정 변경 시 이전 보호 요청을 취소하고, 다른 탭에는 사용자 정보 없이 재확인 신호를 보낸다. 마지막 인증 확인 후 30분이 지난 상태에서 화면에 복귀하거나 조작하면 서버에 다시 확인한다. 유휴 상태에서 세션을 연장하는 주기적인 인증 조회는 수행하지 않는다.
+
+### 검증 기록
+
+| 환경 | 확인한 결과 |
+| --- | --- |
+| 실제 원격 Spring Boot · 로컬 Vite 프록시 · Chrome | 학생 A·B, 습득자, 관리자 모두 로그인 200, 브라우저의 HttpOnly JSESSIONID 발급, 페이지 이동·새로고침 후 /me 200 및 동일 계정·역할 복원, 로그아웃 200과 쿠키 제거, 이후 보호 목록 401 LOGIN_REQUIRED를 확인했다. 잘못된 비밀번호는 401 LOGIN_FAILED였다. |
+| 실제 권한 | 학생 세 계정의 관리자 집계 조회, 관리자의 학생 신청 목록 조회가 각각 403 FORBIDDEN이었다. 화면에서도 양방향 접근을 제한했다. |
+| 로컬 모의 응답 · Chrome | 가입 201·중복 409·입력 검증 400, 연결 실패·복구, 중복 제출, 보호 요청의 세션 만료, 로그아웃 실패 후 계정 유지를 확인했다. 375·390·430·768·1440px에서 로그인 탭, 가입 폼 포커스·비밀번호 표시, 계정 이동과 가로 넘침을 검사했다. |
+| 기본 데모 · Chrome | 1440·390px에서 S1~S10·A1~A4, 신고→매칭→상세→신청 미리보기, 습득 사진, 양측 전달 완료를 확인했다. API·uploads 요청과 페이지 오류는 0건이었다. |
+| 운영 빌드 · 로컬 모의 응답 | 두 브라우저 탭의 로그인·로그아웃 동기화를 확인했다. API 모드 운영 빌드에서 /admin/demo, /handover/demo, /report/lost/matches/demo는 양쪽 역할 모두 페이지 없음으로 표시됐다. |
+| 반복 실행 | `npm test`의 7개 테스트로 가입 요청 필드, 세션 오류, 중복·늦은 응답, 유휴 후 재확인, 로그아웃 실패 및 경로 제한을 재검증할 수 있다. |
+
+공유 DB에 새 계정을 생성하지 않았다. 실제 가입의 DB 반영은 전용 테스트 환경에서, 30분 유휴 만료와 실제 모바일 브라우저의 쿠키 정책은 발표 리허설에서 확인할 항목이다. I3부터 인증 상태와 공통 요청 함수를 사용해 업무 화면을 차례로 연결한다.
+
+## I1 · 명세 대조 당시 기록
 
 2026-12-02에 프론트엔드 `main`의 `8b2ae381b9`와 백엔드 `main`의 `983dcf1b57`를 확인했다. 백엔드 명세의 메서드·경로 45개를 Spring 컨트롤러 및 프론트엔드 서비스와 대조했다. 기존 화면용 요청 41개는 메서드와 경로가 모두 일치한다. 추가된 4개는 화면 밖에서 사용하는 운영·시연 관리 API다. [프론트엔드 기준 커밋](https://github.com/developer-sw/hanseo-lost-found-frontend/commit/8b2ae381b9cf4c457e4b1512b6e5389d7b7c73a0) · [백엔드 명세](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [백엔드 소스](https://github.com/benerd03/HS-Lost-Find-Back/tree/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound)
 
@@ -6,11 +100,11 @@
 
 프로젝트 루트의 `.env.local`에 아래 값 중 한 구성을 적용하고 `npm run dev`를 다시 실행한다. `.env.local`은 Git 제외 대상이다.
 
-| 환경 | ENABLE_DEV_API_PROXY | DEV_API_PROXY_TARGET | VITE_API_BASE_URL |
-| --- | --- | --- | --- |
-| 독립 데모 (기본) | `false` | 생략 | 빈 값 |
-| 팀원 노트북의 Spring Boot | `true` | `https://urgency-shininess-those.ngrok-free.dev` | 빈 값 |
-| 발표용 같은 노트북 | `true` | `http://localhost:8080` (기본 대상) | 빈 값 |
+| 환경 | VITE_DATA_MODE | ENABLE_DEV_API_PROXY | DEV_API_PROXY_TARGET | VITE_API_BASE_URL |
+| --- | --- | --- | --- | --- |
+| 독립 데모 (기본) | `demo` | `false` | 생략 | 빈 값 |
+| 팀원 노트북의 Spring Boot | `api` | `true` | `https://urgency-shininess-those.ngrok-free.dev` | 빈 값 |
+| 발표용 같은 노트북 | `api` | `true` | `http://localhost:8080` (기본 대상) | 빈 값 |
 
 Vite 개발 서버는 같은 출처의 `/api`와 `/uploads`를 동일한 대상으로 전달한다. `changeOrigin`은 업스트림 Host를 맞추고, 세션의 Cookie·Set-Cookie는 그대로 전달한다. HTTPS `.ngrok-free.dev` 대상에만 `ngrok-skip-browser-warning: true`를 보낸다. 프론트엔드 터널 허용 호스트는 `implement-tableware-staunch.ngrok-free.dev` 하나다. 빌드 미리보기의 프록시는 비어 있다. 운영 배포 시 웹 서버에서 두 경로를 별도로 설정해야 한다.
 
@@ -98,7 +192,7 @@ curl.exe -i http://localhost:5173/api/buildings
 - S10의 building은 장소가 없으면 null이다. WALK_GRAPH면 내 시간·상대 시간을 서버가 **조회자 기준**으로 구분한다. 프론트는 이름·방식·초를 보존하고 각 값을 60으로 나눈 뒤 올림한다. STRAIGHT_LINE이면 두 시간과 분 표시 값이 null이다. 양측은 같은 추천 건물을 보며 클라이언트에서 위치·거리·추천을 계산하지 않는다.
 - S10의 WAITING에서 ready 재요청은 시간을 연장하지 않고, reset은 본인 준비만 해제한다. PLACE_SET은 준비 만료 뒤에도 유지된다. 이때 reset하면 양측 준비와 장소가 초기화된다. 주인은 WAITING에서도 수령완료할 수 있다. DONE 뒤에 상태 변경은 불가하며 receive는 습득자 권한 검사가 완료 여부보다 먼저다. A4에는 건물 ID·이름과 준비 만료 시각만 전달하고 양측 도보 시간이나 좌표를 추가하지 않는다.
 
-## 실측과 후속 확인
+## I1 당시 실측과 후속 확인
 
 | 검증 대상 (2026-12-02) | 관찰 결과 |
 | --- | --- |
@@ -113,5 +207,5 @@ curl.exe -i http://localhost:5173/api/buildings
 
 1. API 명세는 도보 시간을 분 단위로 올림한다. 125초와 129초는 모두 3분이다. 시연 대본은 약 2분으로 적고 있어 I8 전에 발표 문구를 맞춰야 한다. 추천 건물·시간은 보행 그래프 데이터에 따라 바뀐다. [시연 대본](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/docs/DEMO_SCENARIO.md) · [보행 그래프 ERD](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/docs/ERD.md)
 2. 명세의 일부 권한 표는 `/api/me/**`를 ‘로그인’으로 축약하지만 상세 규칙과 컨트롤러의 `@StudentOnly`는 학생만 허용한다. 분실 신고 수정·종료의 상세 응답과 성공 시 data=null인 작업은 구현을 기준으로 타입을 명시했다. 백엔드 README의 이전 직선거리 설명은 v1.9 구현에서 보행 그래프를 쓸 수 없을 때의 동작이다. [백엔드 README](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/README.md)
-3. I2는 가입 입력 규칙(학번 8자리, 비밀번호 8~64자 영문·숫자, 이름 최대 30자, 학과 최대 50자, 전화번호 010-0000-0000), 로그인·세션 복원·로그아웃·만료와 역할별 진입을 실제 계정으로 검증한다. 원격/동일 노트북 프록시에서 실제 Set-Cookie 발급·재전송·삭제를 확인한다. 이번 쿠키 왕복 검증은 모의 서버로 진행했다.
+3. I1에서 모의 서버로 확인한 쿠키 왕복을 I2에서 실제 원격 서버와 Chrome으로 재검증했다. 실제 신규 가입, 30분 유휴 만료, 발표용 스마트폰의 쿠키 왕복은 최종 통합 테스트에 남아 있다.
 4. 이후 화면별로 데모 서비스 호출을 해당 API와 서버 카탈로그로 교체한다. I5는 업로드, I8은 S10의 5초 폴링, I9는 알림 30초 조회·읽음 처리를 연결한다. 프론트엔드 공개 터널을 사용할 발표 리허설에서는 해당 터널을 켠 뒤 실제 스마트폰 접속을 다시 확인한다.

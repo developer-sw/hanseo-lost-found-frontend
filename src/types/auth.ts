@@ -23,4 +23,6 @@ export type AuthUser =
 export type AuthState =
   | { status: 'checking' }
   | { status: 'anonymous' }
+  | { status: 'expired' }
+  | { status: 'error'; message: string }
   | { status: 'authenticated'; user: AuthUser }

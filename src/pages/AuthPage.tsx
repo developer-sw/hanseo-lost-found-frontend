@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Hanbi } from '../components/Hanbi'
 import { Icon } from '../components/Icon'
+import { liveAuth } from '../services/config'
 import '../styles/auth.css'
 
 interface AuthPageProps {
@@ -21,10 +22,10 @@ export function AuthPage({ title, description, children }: AuthPageProps) {
             <h1 id="auth-title">{title}</h1>
             <p>{description}</p>
           </div>
-          <p className="auth-preview-notice" id="auth-preview-notice">
+          {!liveAuth && <p className="auth-preview-notice" id="auth-preview-notice">
             <Icon name="info" size={18} />
-            <span>인증 연동 준비 중입니다. 현재는 입력값을 확인할 수 있습니다.</span>
-          </p>
+            <span>데모 모드에서는 로그인과 회원가입 양식을 체험할 수 있습니다.</span>
+          </p>}
           {children}
         </section>
       </div>

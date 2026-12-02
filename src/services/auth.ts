@@ -1,6 +1,8 @@
 import type { AuthUser, LoginRequest, StudentRegistrationRequest } from '../types/auth'
 import type { ApiAuthUser, ApiLoginRequest, ApiStudentSignupRequest, ApiStudentSignupResult } from '../types/studentApi'
-import { apiRequest } from './apiClient'
+import { ApiError, apiRequest } from './apiClient'
+import { liveAuth } from './config'
+import { toApiLoginRequest, toApiStudentSignupRequest, toAuthUserView } from '../utils/studentApiAdapters'
 
 export type LoginResult =
   | { status: 'unavailable' }
@@ -13,12 +15,27 @@ export type RegistrationResult =
   | { status: 'registered' }
 
 export const authService = {
-  async login(_request: LoginRequest): Promise<LoginResult> {
-    return { status: 'unavailable' }
+  async login(request: LoginRequest): Promise<LoginResult> {
+    if (!liveAuth) return { status: 'unavailable' }
+    try {
+      const user = toAuthUserView(await authApi.login(toApiLoginRequest(request)))
+      return { status: 'authenticated', user }
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === 'invalid-credentials') return { status: 'invalid-credentials' }
+      throw error
+    }
   },
 
-  async registerStudent(_request: StudentRegistrationRequest): Promise<RegistrationResult> {
-    return { status: 'unavailable' }
+  async registerStudent(request: StudentRegistrationRequest): Promise<RegistrationResult> {
+    if (!liveAuth) return { status: 'unavailable' }
+    try {
+      const result = await authApi.registerStudent(toApiStudentSignupRequest(request))
+      if (result.studentId !== request.studentId) throw new Error('가입 응답의 학번을 확인할 수 없습니다.')
+      return { status: 'registered' }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'STUDENT_ID_DUPLICATE') return { status: 'duplicate-student-id' }
+      throw error
+    }
   },
 }
 

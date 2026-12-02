@@ -41,6 +41,9 @@ export function toApiStudentSignupRequest(request: StudentRegistrationRequest): 
 
 export function toAuthUserView(user: ApiAuthUser): ApiAuthUserView {
   const { role, loginId, name, department } = user
+  if (typeof loginId !== 'string' || !loginId.trim() || typeof name !== 'string' || !name.trim()) {
+    throw new TypeError('API 사용자 정보를 확인해 주세요.')
+  }
   if (role === 'STUDENT') return { role: 'student', studentId: loginId, name, department }
   if (role === 'ADMIN') return { role: 'admin', adminId: loginId, name, department }
   throw new TypeError('API 사용자 역할을 확인해 주세요.')
@@ -80,13 +83,19 @@ export function toFoundItemCard(item: ApiFoundItemSummary): ApiFoundItemCardView
     building: buildingName,
     locationDetail: locationDetail ?? undefined,
     placeLabel: formatPlace(buildingName, locationDetail),
-    foundAt,
+    // Spring returns Korean local time without an offset.
+    foundAt: /(?:Z|[+-]\d{2}:\d{2})$/i.test(foundAt) ? foundAt : foundAt + '+09:00',
     image: resolveApiImageUrl(imageUrl),
     status,
   }
 }
 
 export function toFoundItemPage(page: ApiPage<ApiFoundItemSummary>): ApiPage<ApiFoundItemCardView> {
+  if (!Array.isArray(page?.items) || !Number.isSafeInteger(page.page) || page.page < 0
+    || !Number.isSafeInteger(page.size) || page.size < 1
+    || !Number.isSafeInteger(page.totalCount) || page.totalCount < 0) {
+    throw new TypeError('습득물 목록의 페이지 정보를 확인할 수 없습니다.')
+  }
   return { ...page, items: page.items.map(toFoundItemCard) }
 }
 

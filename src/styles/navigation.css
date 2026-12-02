@@ -191,6 +191,17 @@
   white-space: nowrap;
 }
 
+.session-notice {
+  padding-block: 0.75rem;
+  color: var(--green);
+}
+
+.site-header__account span {
+  max-inline-size: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .site-header__account svg {
   color: var(--green, #005b38);
 }
@@ -253,6 +264,17 @@
 
   .site-header__navigation,
   .site-header__account {
+    display: none;
+  }
+
+  .site-header__account[data-live] {
+    display: inline-flex;
+    padding: 0;
+    inline-size: 44px;
+    min-block-size: 44px;
+  }
+
+  .site-header__account[data-live] span {
     display: none;
   }
 

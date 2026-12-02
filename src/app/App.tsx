@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { Fragment, lazy, Suspense } from 'react'
 import { ActiveHandoverShortcut } from '../components/ActiveHandoverShortcut'
 import { Header } from '../components/Header'
 import { LoginForm } from '../components/LoginForm'
@@ -16,6 +16,10 @@ import { LostReportPage } from '../pages/LostReportPage'
 import { DemoMatchResultsPage, ReportMatchResultsPage } from '../pages/MatchResultsPage'
 import { MyActivityPage } from '../pages/MyActivityPage'
 import { PendingPage } from '../pages/PendingPage'
+import { useAuth } from '../hooks/useAuth'
+import { liveAuth } from '../services/config'
+import { restoreSession } from '../services/session'
+import { sessionPage } from '../pages/SessionPage'
 import { getAdminSection } from './adminRoutes'
 import { getFoundItemId } from './foundItemRoutes'
 import { getHandoverId, HANDOVER_DEMO_PATH } from './handoverRoutes'
@@ -52,7 +56,8 @@ function renderPage(pathname: string, params: URLSearchParams) {
     case '/report/lost':
       return <LostReportPage />
     case MATCH_DEMO_PATH:
-      return <DemoMatchResultsPage params={params} />
+      return !liveAuth || import.meta.env.DEV ? <DemoMatchResultsPage params={params} />
+        : <PendingPage title="페이지를 찾을 수 없습니다" message="주소를 확인하거나 홈으로 돌아가 주세요." />
     case '/report/found':
       return <FoundReportPage />
     case '/my':
@@ -89,6 +94,7 @@ function renderPage(pathname: string, params: URLSearchParams) {
 }
 
 export function App() {
+  const auth = useAuth()
   const { pathname, search } = window.location
   const params = new URLSearchParams(search)
 
@@ -104,14 +110,25 @@ export function App() {
   }
 
   const adminSection = getAdminSection(pathname)
-  if (adminSection) return <AdminPage section={adminSection} params={params} />
+  if (!liveAuth && adminSection) return <AdminPage section={adminSection} params={params} />
+
+  const handoverDemo = HandoverDemoPage && pathname === HANDOVER_DEMO_PATH
+  const guarded = liveAuth && !handoverDemo ? sessionPage(pathname, params, auth) : undefined
+  if (liveAuth && adminSection && auth.status === 'authenticated' && auth.user.role === 'admin') return guarded
+
+  const showStatus = liveAuth && !guarded && !handoverDemo
+  // Discard page-local data and open dialogs when the verified account changes.
+  const user = auth.status === 'authenticated' ? auth.user : undefined
+  const pageKey = user ? (user.role === 'student' ? 'student/' + user.studentId : 'admin/' + user.adminId) : 'public'
 
   return (
     <>
       <a className="skip-link" href="#main-content">본문으로 바로 이동</a>
       <Header pathname={pathname} search={search} />
-      {renderPage(pathname, params)}
-      {!pathname.startsWith('/handover/') && <ActiveHandoverShortcut />}
+      {showStatus && auth.status === 'expired' && <p className="site-container session-notice" role="status">세션이 만료되었습니다. <a href="/account">다시 로그인</a></p>}
+      {showStatus && auth.status === 'error' && <div className="site-container session-notice" role="status">{auth.message} <button type="button" onClick={restoreSession}>다시 시도</button></div>}
+      <Fragment key={pageKey}>{guarded ?? renderPage(pathname, params)}</Fragment>
+      {!liveAuth && !pathname.startsWith('/handover/') && <ActiveHandoverShortcut />}
       <MobileBottomNavigation pathname={pathname} search={search} />
     </>
   )

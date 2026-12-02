@@ -6,8 +6,18 @@ import type {
   ApiCreatedFoundItem, ApiFoundItemCreateRequest, ApiFoundItemDetail, ApiFoundItemSearchQuery,
   ApiFoundItemUpdateRequest, ApiFoundItemsPage,
 } from '../types/studentApi'
-import { toFoundItemFormData } from '../utils/studentApiAdapters'
+import { toFoundItemDetailView, toFoundItemFormData, toFoundItemPage } from '../utils/studentApiAdapters'
 import { apiRequest } from './apiClient'
+
+export const readFoundItems = {
+  async list(query: ApiFoundItemSearchQuery, signal: AbortSignal) {
+    return toFoundItemPage(await foundItemsApi.list(query, signal))
+  },
+
+  async detail(id: number, signal: AbortSignal) {
+    return toFoundItemDetailView(await foundItemsApi.getById(id, signal))
+  },
+}
 
 export const foundItemService = {
   async getById(id: string): Promise<FoundItemDetailResult> {

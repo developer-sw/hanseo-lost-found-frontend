@@ -24,5 +24,5 @@ export interface FoundItemDetail extends FoundItem {
 }
 
 export type FoundItemDetailResult =
-  | { status: 'ready'; item: FoundItemDetail; source: 'demo' | 'api' }
+  | { status: 'ready'; item: FoundItemDetail; source: 'demo' }
   | { status: 'not-found' | 'unavailable' | 'error' }

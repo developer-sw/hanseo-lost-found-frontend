@@ -67,8 +67,21 @@ function readEnvelope(value: unknown): ApiEnvelope<unknown> | undefined {
   return undefined
 }
 
+let sessionScope = new AbortController()
+export const sessionEvents = new EventTarget()
+
+export function invalidateSessionRequests() {
+  sessionScope.abort()
+  sessionScope = new AbortController()
+}
+
 export async function apiRequest<T>(path: `/api/${string}`, options: ApiRequestOptions = {}): Promise<T> {
-  const { method = 'GET', signal, query, json, form } = options
+  const { method = 'GET', query, json, form } = options
+  const publicCatalog = path === '/api/categories' || path === '/api/buildings'
+  const protectedRequest = !publicCatalog && !path.startsWith('/api/auth/')
+  const signal = protectedRequest
+    ? (options.signal ? AbortSignal.any([options.signal, sessionScope.signal]) : sessionScope.signal)
+    : options.signal
   const url = makeRequestUrl(path, query)
   const headers: Record<string, string> = { Accept: 'application/json' }
   let body: BodyInit | undefined = form
@@ -79,7 +92,10 @@ export async function apiRequest<T>(path: `/api/${string}`, options: ApiRequestO
 
   let response: Response
   try {
-    response = await fetch(url, { method, credentials: 'include', headers, body, signal, redirect: 'error' })
+    response = await fetch(url, {
+      method, credentials: 'include', headers, body, signal, redirect: 'error',
+      cache: publicCatalog ? 'default' : 'no-store',
+    })
   } catch (error) {
     throw transportError(error, signal)
   }
@@ -102,7 +118,11 @@ export async function apiRequest<T>(path: `/api/${string}`, options: ApiRequestO
     // Proxy failures can have a plain-text body instead of the API envelope.
   }
 
+  if (signal?.aborted) throw transportError(signal.reason, signal, response.status)
   if (envelope && !envelope.success) {
+    if (protectedRequest && response.status === 401 && ['LOGIN_REQUIRED', 'SESSION_EXPIRED'].includes(envelope.code)) {
+      sessionEvents.dispatchEvent(new Event(envelope.code))
+    }
     throw new ApiError(classifyHttpError(response.status, envelope.code), envelope.message, { status: response.status, code: envelope.code })
   }
   if (!response.ok) {

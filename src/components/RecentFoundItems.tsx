@@ -1,9 +1,15 @@
+import type { ReactNode } from 'react'
 import type { FoundItem } from '../types/foundItem'
+import type { ApiFoundItemCardView } from '../utils/studentApiAdapters'
 import { FoundItemCard } from './FoundItemCard'
 import { Icon } from './Icon'
 import '../styles/home-sections.css'
 
-export function RecentFoundItems({ items }: { items: readonly FoundItem[] }) {
+export function RecentFoundItems({ items = [], notice, activity }: {
+  items?: readonly (FoundItem | ApiFoundItemCardView)[]
+  notice?: ReactNode
+  activity?: ReactNode
+}) {
   return (
     <div className="recent-found">
       <section className="recent-found__items" aria-labelledby="recent-found-title">
@@ -14,12 +20,12 @@ export function RecentFoundItems({ items }: { items: readonly FoundItem[] }) {
             <Icon name="arrow-right" size={18} />
           </a>
         </div>
-        <ul className="recent-found__list">
+        {notice ?? <ul className="recent-found__list">
           {items.map((item) => <li key={item.id}><FoundItemCard item={item} /></li>)}
-        </ul>
+        </ul>}
       </section>
 
-      <aside className="my-activity" aria-labelledby="my-activity-title">
+      {activity ?? <aside className="my-activity" aria-labelledby="my-activity-title">
         <h2 id="my-activity-title"><Icon name="clipboard" size={23} /> 내 진행 현황</h2>
         <p>로그인 후 확인할 수 있어요.</p>
         <ul>
@@ -45,7 +51,7 @@ export function RecentFoundItems({ items }: { items: readonly FoundItem[] }) {
             </a>
           </li>
         </ul>
-      </aside>
+      </aside>}
     </div>
   )
 }

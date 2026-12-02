@@ -203,6 +203,26 @@
   object-fit: cover;
 }
 
+.found-item-card__placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--green);
+}
+
+.found-item-card__labels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.45rem;
+  max-width: 100%;
+}
+
+.found-item-card__status {
+  color: var(--green);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
 .found-item-card__body {
   display: grid;
   justify-items: start;

@@ -1,4 +1,7 @@
 import { getMyActivityPath, getMyActivityTab } from '../app/myActivityRoutes'
+import { useAuth } from '../hooks/useAuth'
+import { liveAuth } from '../services/config'
+import { loginLink } from '../app/authRoutes'
 import { Icon, type IconName } from './Icon'
 
 type MobileBottomNavigationProps = {
@@ -17,6 +20,8 @@ const mobileLinks: { label: string; href: string; icon: IconName }[] = [
 ]
 
 export function MobileBottomNavigation({ pathname, search }: MobileBottomNavigationProps) {
+  const auth = useAuth()
+  const accountHref = !liveAuth ? '/my' : auth.status !== 'authenticated' ? loginLink('/my') : auth.user.role === 'admin' ? '/admin' : '/my'
   const sectionHref = `/${pathname.split('/')[1]}`
   const isClaimsTab = sectionHref === '/my' && getMyActivityTab(new URLSearchParams(search)) === 'claims'
   const activeHref = isClaimsTab ? myClaimsHref : sectionHref
@@ -24,9 +29,9 @@ export function MobileBottomNavigation({ pathname, search }: MobileBottomNavigat
   return (
     <nav className="mobile-navigation" aria-label="하단 메뉴">
       {mobileLinks.map(({ label, href, icon }) => {
-        const isActive = href === activeHref
+        const isActive = href === activeHref || (liveAuth && label === 'MY' && pathname.startsWith('/account') && !search.includes('notifications'))
         return (
-          <a className="mobile-navigation__link" href={href} aria-current={isActive ? 'page' : undefined} key={href}>
+          <a className="mobile-navigation__link" href={label === 'MY' ? accountHref : href} aria-current={isActive ? 'page' : undefined} key={href}>
             <Icon name={isActive && icon === 'home' ? 'home-filled' : icon} size={22} />
             <span>{label}</span>
           </a>

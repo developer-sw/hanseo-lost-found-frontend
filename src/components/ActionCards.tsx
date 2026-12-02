@@ -6,11 +6,11 @@ const actions: { title: string; description: string; href: string; icon: IconNam
   { title: '전달 장소 추천', description: '주인 확정 후 만날 건물을 추천받아요!', href: '/guide#handover', icon: 'map-pin-house', variant: 'handover' },
 ]
 
-export function ActionCards() {
+export function ActionCards({ handoverHref }: { handoverHref?: string } = {}) {
   return (
     <nav className="action-cards" aria-label="분실·습득물 주요 기능">
       {actions.map(({ title, description, href, icon, variant }) => (
-        <a className={`action-card action-card--${variant}`} href={href} key={href}>
+        <a className={`action-card action-card--${variant}`} href={variant === 'handover' ? handoverHref ?? href : href} key={href}>
           <span className="action-icon"><Icon name={icon} size={52} /></span>
           <span className="action-copy">
             <strong>{title}</strong>

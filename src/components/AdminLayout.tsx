@@ -2,6 +2,8 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type Ref }
 import { ADMIN_LOGIN_PATH, ADMIN_SECTIONS, type AdminSection } from '../app/adminRoutes'
 import hanseoLogo from '../assets/hanseo-logo.webp'
 import { Icon } from './Icon'
+import { liveAuth } from '../services/config'
+import { LogoutButton } from './LogoutButton'
 import '../styles/admin-layout.css'
 
 type AdminLayoutProps = {
@@ -41,6 +43,7 @@ function AdminAccountMenu({ demo, accountName }: Pick<AdminLayoutProps, 'demo' |
       <div className="admin-account__panel">
         <strong>{name || (demo ? '관리자 데모' : '관리자 계정')}</strong>
         {demo && <p>개발 환경에서 예시 데이터로 화면을 확인하고 있습니다.</p>}
+        {liveAuth && !demo && name && <LogoutButton />}
         {!name && <a href={ADMIN_LOGIN_PATH}>관리자 로그인 화면</a>}
       </div>
     </details>
@@ -137,7 +140,7 @@ export function AdminLayout({ activeSection, getHref, demo, accountName, childre
           {demo && (
             <div className="admin-shell__demo-notice">
               <Icon name="info" size={21} />
-              <p><strong>데모 모드</strong> 예시 습득물 데이터를 표시합니다. 실제 데이터베이스와 연결되지 않았습니다. 관리자 인증은 연동 전입니다.</p>
+              <p><strong>데모 모드</strong> 예시 습득물 데이터로 관리자 화면을 체험합니다.</p>
             </div>
           )}
           {children}

@@ -1,4 +1,5 @@
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() ?? ''
+export const liveAuth = import.meta.env.VITE_DATA_MODE === 'api'
 
 export function getApiOrigin() {
   if (!apiBaseUrl) return ''

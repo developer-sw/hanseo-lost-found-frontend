@@ -21,7 +21,7 @@ export function validateLogin(
   return errors
 }
 
-export function validateSignup(fields: SignupFields): Partial<Record<keyof SignupFields, string>> {
+export function validateSignup(fields: SignupFields, apiMode: boolean): Partial<Record<keyof SignupFields, string>> {
   const errors: Partial<Record<keyof SignupFields, string>> = {}
 
   if (!fields.studentId.trim()) errors.studentId = '학번을 입력해 주세요.'
@@ -36,6 +36,17 @@ export function validateSignup(fields: SignupFields): Partial<Record<keyof Signu
   }
 
   if (!fields.password) errors.password = '비밀번호를 입력해 주세요.'
+  if (apiMode) {
+    if (fields.studentId && !/^\d{8}$/.test(fields.studentId)) errors.studentId = '학번은 숫자 8자리로 입력해 주세요.'
+    if (fields.name.length > 30) errors.name = '이름은 30자 이내로 입력해 주세요.'
+    if (fields.department.length > 50) errors.department = '학과는 50자 이내로 입력해 주세요.'
+    if (phoneNumber && !/^010-\d{4}-\d{4}$/.test(phoneNumber)) errors.phoneNumber = '010-0000-0000 형식으로 입력해 주세요.'
+    if (fields.password && (fields.password.length < 8 || fields.password.length > 64
+      || !/[A-Za-z]/.test(fields.password) || !/\d/.test(fields.password))) {
+      errors.password = '비밀번호는 영문과 숫자를 포함해 8~64자로 입력해 주세요.'
+    }
+  }
+
   if (!fields.passwordConfirmation) {
     errors.passwordConfirmation = '비밀번호를 다시 입력해 주세요.'
   } else if (fields.password !== fields.passwordConfirmation) {

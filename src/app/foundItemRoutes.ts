@@ -1,4 +1,5 @@
 import type { MatchDemoScenario } from '../data/demoMatches'
+import type { ApiFoundItemSearchQuery } from '../types/studentApi'
 import { getMatchDemoScenario, getMatchedFoundItemPath, getMatchResultPath, MATCH_DEMO_PATH } from './matchRoutes'
 import { getMyActivityPath } from './myActivityRoutes'
 
@@ -40,11 +41,32 @@ export function getFoundItemId(pathname: string): string | undefined {
 
 export function getFoundSearchParams(params: URLSearchParams) {
   const search = new URLSearchParams()
-  for (const key of ['q', 'building', 'category']) {
+  for (const key of ['q', 'building', 'category', 'page', 'size']) {
     const value = params.get(key)?.trim()
     if (value) search.set(key, value)
   }
   return search
+}
+
+export function toFoundSearchQuery(params: URLSearchParams): ApiFoundItemSearchQuery {
+  const search = getFoundSearchParams(params)
+  const numberParam = (key: string, min: number, max = Number.MAX_SAFE_INTEGER) => {
+    const raw = search.get(key)
+    if (!raw || !/^\d+$/.test(raw)) return
+    const value = Number(raw)
+    return value >= min && value <= max ? value : undefined
+  }
+  return {
+    keyword: search.get('q') ?? undefined,
+    buildingId: numberParam('building', 1),
+    categoryId: numberParam('category', 1),
+    page: numberParam('page', 0, 2_147_483_647) ?? 0,
+    size: numberParam('size', 1, 100) ?? 20,
+  }
+}
+
+export function foundSearchHref(params: URLSearchParams) {
+  return withSearch('/found', getFoundSearchParams(params))
 }
 
 function withSearch(path: string, params: URLSearchParams) {

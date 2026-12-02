@@ -1,6 +1,8 @@
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { authService } from '../services/auth'
+import { afterLogin } from '../app/authRoutes'
+import { liveAuth } from '../services/config'
+import { authErrorMessage, login } from '../services/session'
 import type { AuthRole, LoginRequest } from '../types/auth'
 import { validateLogin } from '../utils/authValidation'
 import { AuthField } from './AuthField'
@@ -13,11 +15,15 @@ const roles = [
 
 type LoginErrors = ReturnType<typeof validateLogin>
 
-function RoleLoginForm({ role }: { role: AuthRole }) {
+function RoleLoginForm({ role, isSubmitting, setSubmitting }: {
+  role: AuthRole
+  isSubmitting: boolean
+  setSubmitting: (busy: boolean) => void
+}) {
   const fieldId = useId()
+  const pending = useRef(false)
   const [errors, setErrors] = useState<LoginErrors>({})
   const [feedback, setFeedback] = useState('')
-  const [isSubmitting, setSubmitting] = useState(false)
 
   function clearFieldError(field: keyof LoginErrors) {
     setErrors((current) => current[field] ? { ...current, [field]: undefined } : current)
@@ -26,7 +32,7 @@ function RoleLoginForm({ role }: { role: AuthRole }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isSubmitting) return
+    if (pending.current) return
 
     const form = event.currentTarget
     const data = new FormData(form)
@@ -44,25 +50,31 @@ function RoleLoginForm({ role }: { role: AuthRole }) {
     }
 
     setErrors(nextErrors)
+    pending.current = true
     setSubmitting(true)
     const request: LoginRequest = role === 'student'
       ? { role, studentId: identifier, password }
       : { role, adminId: identifier, password }
 
     try {
-      const result = await authService.login(request)
+      const result = await login(request)
+      if (result.status === 'authenticated') {
+        window.location.replace(afterLogin(result.user.role, new URLSearchParams(window.location.search).get('next')))
+        return
+      }
       setFeedback(result.status === 'invalid-credentials'
         ? '아이디 또는 비밀번호가 올바르지 않습니다.'
-        : '인증 서버 연결을 준비 중입니다. 아직 로그인할 수 없습니다.')
-    } catch {
-      setFeedback('로그인 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.')
+        : '데모 모드에서는 로그인 정보를 전송하지 않습니다.')
+    } catch (error) {
+      setFeedback(authErrorMessage(error))
     } finally {
+      pending.current = false
       setSubmitting(false)
     }
   }
 
   return (
-    <form className="auth-form" method="post" noValidate onSubmit={handleSubmit} aria-describedby="auth-preview-notice">
+    <form className="auth-form" method="post" noValidate onSubmit={handleSubmit} aria-busy={isSubmitting} aria-describedby={liveAuth ? undefined : 'auth-preview-notice'}>
       <div className="auth-fields">
         <AuthField
           id={`${fieldId}-identifier`}
@@ -106,6 +118,7 @@ function RoleLoginForm({ role }: { role: AuthRole }) {
 
 export function LoginForm({ initialRole = 'student' }: { initialRole?: AuthRole }) {
   const tabId = useId()
+  const [isSubmitting, setSubmitting] = useState(false)
   const [activeRole, setActiveRole] = useState<AuthRole>(initialRole)
   const tabs = useRef<Record<AuthRole, HTMLButtonElement | null>>({ student: null, admin: null })
 
@@ -135,6 +148,7 @@ export function LoginForm({ initialRole = 'student' }: { initialRole?: AuthRole 
             type="button"
             className="auth-role-tab"
             role="tab"
+            disabled={isSubmitting}
             aria-selected={role === activeRole}
             aria-controls={`${tabId}-${role}-panel`}
             tabIndex={role === activeRole ? 0 : -1}
@@ -156,7 +170,7 @@ export function LoginForm({ initialRole = 'student' }: { initialRole?: AuthRole 
           aria-labelledby={`${tabId}-${role}-tab`}
           hidden={role !== activeRole}
         >
-          {role === activeRole && <RoleLoginForm role={role} />}
+          {role === activeRole && <RoleLoginForm role={role} isSubmitting={isSubmitting} setSubmitting={setSubmitting} />}
         </div>
       ))}
     </div>

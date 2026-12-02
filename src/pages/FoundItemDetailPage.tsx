@@ -1,18 +1,25 @@
-import { useEffect, useRef, useState } from 'react'
-import { getFoundItemNavigation } from '../app/foundItemRoutes'
+import { useCallback, useRef, useState } from 'react'
+import { getFoundItemNavigation, getFoundSearchParams } from '../app/foundItemRoutes'
 import { ClaimRequestDialog } from '../components/ClaimRequestDialog'
 import { FoundItemPhoto } from '../components/FoundItemPhoto'
 import { Icon, type IconName } from '../components/Icon'
 import { KoreanDateTime } from '../components/KoreanDateTime'
 import { CATEGORY_LABELS } from '../data/categories'
 import { demoMyActivity } from '../data/demoMyActivity'
-import { foundItemService } from '../services/foundItems'
+import { useAuth } from '../hooks/useAuth'
+import { useReadQuery } from '../hooks/useReadQuery'
+import { ApiError } from '../services/apiClient'
+import { liveAuth } from '../services/config'
+import { foundItemService, readFoundItems } from '../services/foundItems'
+import type { AuthRole } from '../types/auth'
+import { claimBlockReason } from '../utils/claimEligibility'
 import type { FoundItemDetailResult, FoundItemStatus } from '../types/foundItem'
 import '../styles/found-item-detail.css'
 
 type DetailNavigation = ReturnType<typeof getFoundItemNavigation>
-type ReadyDetail = Extract<FoundItemDetailResult, { status: 'ready' }>
-type DetailView = FoundItemDetailResult | { status: 'loading' | 'invalid-url' }
+type ApiDetail = { status: 'ready'; item: Awaited<ReturnType<typeof readFoundItems.detail>>; source: 'api' }
+type DetailView = FoundItemDetailResult | ApiDetail | { status: 'loading' | 'invalid-url' }
+type ReadyDetail = Extract<DetailView, { status: 'ready' }>
 
 const statuses: Record<FoundItemStatus, { label: string; icon: IconName; custody: string; unavailable?: string }> = {
   STORED: {
@@ -42,13 +49,17 @@ const eligibilityMessages = {
   rejected: '이전에 거절된 습득물에는 다시 신청할 수 없습니다.',
   cancelled: '신청을 취소한 뒤에는 같은 물품에 다시 신청할 수 없습니다.',
   closed: '주인이 확정되어 신규 수령 신청이 마감되었습니다.',
+  'student-only': '학생 계정만 수령을 신청할 수 있습니다.',
+  'awaiting-pickup': '주인이 확정되어 신규 수령 신청이 마감되었습니다.',
+  claimed: '수령이 완료된 물품은 신청할 수 없습니다.',
+  unknown: '수령 신청 가능 여부를 확인할 수 없습니다.',
 }
 
-function getClaimUnavailable(detail: ReadyDetail, navigation: DetailNavigation) {
-  const { id, status, claimEligibility } = detail.item
+function getClaimUnavailable(detail: ReadyDetail, navigation: DetailNavigation, role?: AuthRole) {
+  const { id, status } = detail.item
   if (detail.source === 'api') {
-    if (!claimEligibility) return '수령 신청 가능 여부를 확인할 수 없습니다.'
-    return claimEligibility.status === 'allowed' ? undefined : eligibilityMessages[claimEligibility.status]
+    const reason = claimBlockReason(role, { ...detail.item, claimEligibility: detail.item.claimEligibility.status })
+    return reason ? eligibilityMessages[reason] ?? eligibilityMessages.unknown : undefined
   }
   if (statuses[status].unavailable) return statuses[status].unavailable
 
@@ -72,14 +83,15 @@ function StatusBadge({ status }: { status: FoundItemStatus }) {
   )
 }
 
-function DetailContent({ detail, navigation }: {
+function DetailContent({ detail, navigation, role }: {
   detail: ReadyDetail
   navigation: DetailNavigation
+  role?: AuthRole
 }) {
   const { item, source } = detail
   const [claimOpen, setClaimOpen] = useState(false)
   const claimTrigger = useRef<HTMLButtonElement>(null)
-  const unavailable = getClaimUnavailable(detail, navigation)
+  const unavailable = getClaimUnavailable(detail, navigation, role)
 
   function closeClaim() {
     setClaimOpen(false)
@@ -92,7 +104,7 @@ function DetailContent({ detail, navigation }: {
 
       <div className="found-detail__content">
         <div className="found-detail__item-heading">
-          <span className="found-detail__category">{CATEGORY_LABELS[item.category]}</span>
+          <span className="found-detail__category">{detail.source === 'api' ? detail.item.categoryName : CATEGORY_LABELS[detail.item.category]}</span>
           <div className="found-detail__mobile-status"><StatusBadge status={item.status} /></div>
           <h2 id="found-detail-item-name">{item.name}</h2>
         </div>
@@ -128,19 +140,21 @@ function DetailContent({ detail, navigation }: {
             ref={claimTrigger}
             type="button"
             className="primary-link"
-            aria-haspopup="dialog"
+            aria-haspopup={source === 'demo' ? 'dialog' : undefined}
+            aria-expanded={source === 'api' && !unavailable ? claimOpen : undefined}
             aria-describedby={unavailable ? 'found-detail-claim-blocked' : undefined}
             disabled={Boolean(unavailable)}
-            onClick={() => setClaimOpen(true)}
+            onClick={() => setClaimOpen((open) => !open)}
           >
-            <Icon name="clipboard" size={19} />수령 신청하기
+            <Icon name="clipboard" size={19} />{source === 'api' && !unavailable ? '수령 신청 안내' : '수령 신청하기'}
           </button>
           {unavailable && <p id="found-detail-claim-blocked">{unavailable}</p>}
         </div>
 
-        {claimOpen && !unavailable && (
+        {source === 'api' && claimOpen && !unavailable && <p role="status">이 물품은 신청 가능한 상태입니다. 증빙 제출 화면을 준비하고 있습니다.</p>}
+        {detail.source === 'demo' && claimOpen && !unavailable && (
           <ClaimRequestDialog
-            item={item}
+            item={detail.item}
             source={source}
             context={navigation.claimContext}
             statusBadge={<StatusBadge status={item.status} />}
@@ -180,28 +194,22 @@ export function FoundItemDetailPage({ itemId, params }: {
   itemId?: string
   params: URLSearchParams
 }) {
-  const [detail, setDetail] = useState<DetailView>({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
-  const navigation = getFoundItemNavigation(params)
-
-  useEffect(() => {
-    if (!itemId) return
-    let active = true
-
-    foundItemService.getById(itemId).then(
-      (result) => { if (active) setDetail(result) },
-      () => { if (active) setDetail({ status: 'error' }) },
-    )
-
-    return () => { active = false }
-  }, [itemId, attempt])
-
-  function retry() {
-    setDetail({ status: 'loading' })
-    setAttempt((current) => current + 1)
+  const auth = useAuth()
+  const numericId = Number(itemId)
+  const validId = Boolean(itemId && (!liveAuth || (/^\d+$/.test(itemId) && Number.isSafeInteger(numericId) && numericId > 0)))
+  const navigation = getFoundItemNavigation(liveAuth ? getFoundSearchParams(params) : params)
+  const read = useCallback(async (signal: AbortSignal): Promise<FoundItemDetailResult | ApiDetail> => {
+    if (!itemId) return { status: 'not-found' }
+    if (!liveAuth) return foundItemService.getById(itemId)
+    return { status: 'ready', item: await readFoundItems.detail(numericId, signal), source: 'api' }
+  }, [itemId, numericId])
+  const { result, retry } = useReadQuery(read, validId)
+  let view: DetailView = { status: 'loading' }
+  if (!validId) view = { status: 'invalid-url' }
+  else if (result.status === 'ready') view = result.data
+  else if (result.status === 'error') {
+    view = { status: result.error instanceof ApiError && result.error.status === 404 ? 'not-found' : 'error' }
   }
-
-  const view = itemId ? detail : { status: 'invalid-url' } as const
 
   return (
     <main className="site-container inner-page found-detail" id="main-content" aria-busy={view.status === 'loading'}>
@@ -220,7 +228,7 @@ export function FoundItemDetailPage({ itemId, params }: {
           {view.source === 'demo' && (
             <p className="found-detail__demo"><Icon name="info" size={17} />데모 모드 · 예시 습득물 정보입니다.</p>
           )}
-          <DetailContent detail={view} navigation={navigation} />
+          <DetailContent detail={view} navigation={navigation} role={auth.status === 'authenticated' ? auth.user.role : undefined} />
         </>
       ) : <DetailNotice status={view.status} onRetry={retry} />}
     </main>

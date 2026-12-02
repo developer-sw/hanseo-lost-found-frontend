@@ -1,4 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useAuth } from '../hooks/useAuth'
+import { loginLink, protectedAudience } from '../app/authRoutes'
+import { liveAuth } from '../services/config'
 import hanseoLogo from '../assets/hanseo-logo.webp'
 import { Icon, type IconName } from './Icon'
 import '../styles/navigation.css'
@@ -69,7 +72,12 @@ function ReportNavigation({ current }: { current: boolean }) {
 }
 
 export function Header({ pathname, search }: HeaderProps) {
+  const auth = useAuth()
+  const accountLabel = auth.status === 'authenticated' ? auth.user.name : liveAuth && (auth.status === 'checking' || auth.status === 'error') ? '내 계정' : '로그인'
   const params = new URLSearchParams(search)
+  const audience = protectedAudience(pathname, params)
+  const accountHref = liveAuth && audience && (auth.status === 'anonymous' || auth.status === 'expired')
+    ? loginLink(pathname + search, audience === 'admin') : '/account'
   const isFound = pathname === '/found' || pathname.startsWith('/found/')
   const isReport = pathname === '/report' || pathname.startsWith('/report/')
   const isAccount = pathname === '/account'
@@ -102,9 +110,9 @@ export function Header({ pathname, search }: HeaderProps) {
           <a className="site-header__notifications" href="/account?tab=notifications" aria-label="알림 안내" aria-current={isNotifications ? 'page' : undefined}>
             <Icon name="bell" size={22} />
           </a>
-          <a className="site-header__account" href="/account" aria-current={isAccount && !isNotifications ? 'page' : undefined}>
+          <a className="site-header__account" data-live={liveAuth || undefined} aria-label={accountLabel} href={accountHref} aria-current={isAccount && !isNotifications ? 'page' : undefined}>
             <Icon name="user" size={18} />
-            <span>로그인</span>
+            <span>{accountLabel}</span>
           </a>
         </div>
       </div>

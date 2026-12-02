@@ -1,7 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { authService } from '../services/auth'
 import type { SignupFields, StudentRegistrationRequest } from '../types/auth'
 import { validateSignup } from '../utils/authValidation'
+import { liveAuth } from '../services/config'
+import { authErrorMessage } from '../services/session'
 import { AuthField } from './AuthField'
 
 type SignupErrors = Partial<Record<keyof SignupFields, string>>
@@ -21,6 +23,7 @@ function focusField(form: HTMLFormElement, name: keyof SignupFields) {
 }
 
 export function SignupForm() {
+  const pending = useRef(false)
   const [errors, setErrors] = useState<SignupErrors>({})
   const [feedback, setFeedback] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -37,7 +40,7 @@ export function SignupForm() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isSubmitting) return
+    if (pending.current) return
 
     const form = event.currentTarget
     const data = new FormData(form)
@@ -51,7 +54,7 @@ export function SignupForm() {
       passwordConfirmation: readField('passwordConfirmation'),
     }
 
-    const validationErrors = validateSignup(values)
+    const validationErrors = validateSignup(values, liveAuth)
     const firstInvalidField = fields.find(({ name }) => validationErrors[name])
     setErrors(validationErrors)
     setFeedback('')
@@ -69,6 +72,7 @@ export function SignupForm() {
       password: values.password,
     }
 
+    pending.current = true
     setIsSubmitting(true)
     try {
       const result = await authService.registerStudent(request)
@@ -79,17 +83,18 @@ export function SignupForm() {
         form.reset()
         setFeedback('회원가입이 완료되었습니다. 로그인 화면으로 이동해 주세요.')
       } else {
-        setFeedback('회원가입 API가 아직 연결되지 않았습니다. 입력 정보는 저장되지 않았습니다.')
+        setFeedback('데모 모드입니다. 입력한 가입 정보는 전송하거나 저장하지 않습니다.')
       }
-    } catch {
-      setFeedback('회원가입을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    } catch (error) {
+      setFeedback(authErrorMessage(error))
     } finally {
+      pending.current = false
       setIsSubmitting(false)
     }
   }
 
   return (
-    <form className="auth-form" method="post" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting} aria-describedby="auth-preview-notice">
+    <form className="auth-form" method="post" onSubmit={handleSubmit} noValidate aria-busy={isSubmitting} aria-describedby={liveAuth ? undefined : 'auth-preview-notice'}>
       <div className="auth-fields auth-fields--signup">
         {fields.map(({ name, ...field }) => (
           <AuthField
@@ -97,6 +102,8 @@ export function SignupForm() {
             id={`signup-${name}`}
             name={name}
             {...field}
+            {...(liveAuth && name === 'studentId' && { hint: '숫자 8자리', inputMode: 'numeric' })}
+            {...(liveAuth && name === 'password' && { hint: '영문과 숫자를 포함한 8~64자' })}
             error={errors[name]}
             onChange={() => handleFieldChange(name)}
             required
