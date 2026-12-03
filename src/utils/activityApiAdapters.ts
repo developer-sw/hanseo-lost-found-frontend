@@ -102,21 +102,22 @@ export function toHandoverView(data: ApiHandover) {
 
 const notificationLink: Record<ApiNotificationLink['kind'], (id: string) => string> = {
   HANDOVER: getHandoverPath,
-  CLAIM: () => getMyActivityPath('claims', { account: true }),
-  FOUND_ITEM: () => getMyActivityPath('found', { account: true }),
+  CLAIM: id => getMyActivityPath('claims', { notificationTarget: id }),
+  FOUND_ITEM: id => getMyActivityPath('found', { notificationTarget: id }),
 }
 
 export function toNotificationView({ notificationId, type, message, isRead, createdAt, link }: ApiNotification) {
+  const supportedLink = link && Object.hasOwn(notificationLink, link.kind) && Number.isSafeInteger(link.id) && link.id > 0
   return {
     id: String(notificationId),
     type,
     message,
     isRead,
     createdAt: toApiDateTime(createdAt),
-    link: link === null ? null : {
+    link: supportedLink ? {
       kind: link.kind,
       id: String(link.id),
       href: notificationLink[link.kind](String(link.id)),
-    },
+    } : null,
   }
 }

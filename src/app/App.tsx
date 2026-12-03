@@ -17,6 +17,7 @@ import { HomePage } from '../pages/HomePage'
 import { LostReportPage } from '../pages/LostReportPage'
 import { DemoMatchResultsPage, ReportMatchResultsPage } from '../pages/MatchResultsPage'
 import { MyActivityPage } from '../pages/MyActivityPage'
+import { NotificationsPage } from '../pages/NotificationsPage'
 import { PendingPage } from '../pages/PendingPage'
 import { useAuth } from '../hooks/useAuth'
 import { liveAuth } from '../services/config'
@@ -99,7 +100,7 @@ function renderPage(pathname: string, params: URLSearchParams, onNavigate: (path
       return <MyActivityPage params={params} />
     case '/account':
       return params.get('tab') === 'notifications'
-        ? <PendingPage title="알림" message="로그인과 알림 기능을 준비 중입니다." />
+        ? liveAuth ? <NotificationsPage /> : <PendingPage title="알림" message="알림은 학생 계정으로 로그인하면 확인할 수 있습니다." />
         : (
           <AuthPage title="로그인" description="이용할 계정 유형을 선택해 주세요.">
             <LoginForm initialRole={params.get('role') === 'admin' ? 'admin' : 'student'} />
@@ -166,16 +167,19 @@ export function App() {
   // Discard page-local data and open dialogs when the verified account changes.
   const user = auth.status === 'authenticated' ? auth.user : undefined
   const pageKey = user ? (user.role === 'student' ? 'student/' + user.studentId : 'admin/' + user.adminId) : 'public'
+  const header = <Header pathname={pathname} search={search} />
+  const page = <>
+    {showStatus && auth.status === 'expired' && <p className="site-container session-notice" role="status">세션이 만료되었습니다. <a href="/account">다시 로그인</a></p>}
+    {showStatus && auth.status === 'error' && <div className="site-container session-notice" role="status">{auth.message} <button type="button" onClick={restoreSession}>다시 시도</button></div>}
+    {guarded ?? renderPage(pathname, params, setNavigatedPath)}
+  </>
 
   return (
     <>
       <a className="skip-link" href="#main-content">본문으로 바로 이동</a>
-      <Header pathname={pathname} search={search} />
-      {showStatus && auth.status === 'expired' && <p className="site-container session-notice" role="status">세션이 만료되었습니다. <a href="/account">다시 로그인</a></p>}
-      {showStatus && auth.status === 'error' && <div className="site-container session-notice" role="status">{auth.message} <button type="button" onClick={restoreSession}>다시 시도</button></div>}
       {liveAuth && user?.role === 'student' && pathname !== HANDOVER_DEMO_PATH && !adminSection && !pathname.startsWith('/admin/')
-        ? <StudentHandoverLayout key={pageKey} pathname={pathname}>{guarded ?? renderPage(pathname, params, setNavigatedPath)}</StudentHandoverLayout>
-        : <Fragment key={pageKey}>{guarded ?? renderPage(pathname, params, setNavigatedPath)}</Fragment>}
+        ? <StudentHandoverLayout key={pageKey} pathname={pathname} header={header}>{page}</StudentHandoverLayout>
+        : <Fragment key={pageKey}>{header}{page}</Fragment>}
       <MobileBottomNavigation pathname={pathname} search={search} />
     </>
   )

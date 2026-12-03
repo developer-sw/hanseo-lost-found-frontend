@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getFoundItemPath } from '../app/foundItemRoutes'
 import { useHandovers } from '../hooks/useHandover'
+import { useNotifications } from '../hooks/useNotifications'
 import { getDemoHandoverPath, getHandoverPath } from '../app/handoverRoutes'
 import { getMatchResultPath, MATCH_DEMO_PATH } from '../app/matchRoutes'
 import { getMyActivityPath, getMyActivityTab, type MyActivityTab } from '../app/myActivityRoutes'
@@ -306,21 +307,27 @@ const mutationSuccess = {
   'cancel-claim': '수령 신청을 취소했습니다.',
 }
 
-function LiveMyActivity({ tab, createdClaimId }: { tab: MyActivityTab; createdClaimId: string | null }) {
+function LiveMyActivity({ tab, createdClaimId, target }: { tab: MyActivityTab; createdClaimId: string | null; target: string | null }) {
   const auth = useAuth()
   const student = auth.status === 'authenticated' && auth.user.role === 'student' ? auth.user : undefined
   const load = useCallback((signal: AbortSignal) => readTab(tab, signal), [tab])
   const { activeHref, view } = useHandovers()
-  const list = useReadQuery(load, Boolean(student), student, view.activityRevision)
-  const summary = useReadQuery(myActivityApi.getSummary, Boolean(student), student, view.activityRevision)
+  const { state: notifications } = useNotifications()
+  const revision = view.activityRevision + notifications.activityRevision
+  const list = useReadQuery(load, Boolean(student), student, revision, true)
+  const summary = useReadQuery(myActivityApi.getSummary, Boolean(student), student, revision, true)
   const [action, setAction] = useState<MyActivityAction | null>(null)
   const [notice, setNotice] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const trigger = useRef<HTMLElement | null>(null)
+  const activity = list.result.status === 'ready' ? list.result.data : undefined
+  const matched = Boolean(target && (tab === 'claims' ? activity?.claims : activity?.foundReports)?.some(({ id }) => id === target))
+  useEffect(() => {
+    if (matched) document.getElementById('notification-target')?.scrollIntoView({ block: 'center' })
+  }, [matched, target])
   if (!student) return null
 
   const snapshot = summary.result.status === 'ready' ? summary.result.data : undefined
-  const activity = list.result.status === 'ready' ? list.result.data : undefined
   const acceptedClaim = createdClaimId && activity?.claims.some(({ id }) => id === createdClaimId)
   const problem = list.result.status === 'error'
     ? list.result.error instanceof ApiError && list.result.error.status === 403 ? 'forbidden' : 'error'
@@ -350,10 +357,12 @@ function LiveMyActivity({ tab, createdClaimId }: { tab: MyActivityTab; createdCl
       </nav>
       <section aria-labelledby="my-activity-list-title">
         <h2 id="my-activity-list-title" className="sr-only">{tabs.find(({ key }) => key === tab)?.label}</h2>
+        {target && activity && !matched && <p className="report-feedback" role="status">이 알림과 연결된 항목을 현재 목록에서 찾을 수 없습니다.</p>}
         {activity ? <MyActivityLists
           activity={activity}
           live
           tab={tab}
+          notificationTarget={target ?? undefined}
           getLostMatchHref={({ id }) => getMatchResultPath(id)}
           getEditHref={(kind, id) => getMyActivityPath(kind, { edit: id })}
           getDetailHref={(kind, id) => getFoundItemPath(id, { source: 'my', tab: kind })}
@@ -381,5 +390,7 @@ export function MyActivityPage({ params }: { params: URLSearchParams }) {
   const tab = getMyActivityTab(params)
   const edit = params.get('edit')
   if (edit !== null && tab !== 'claims') return <MyActivityReportEdit tab={tab} reportId={edit} />
-  return <LiveMyActivity tab={tab} createdClaimId={tab === 'claims' ? params.get('created') : null} />
+  const target = params.get('notificationTarget')
+  return <LiveMyActivity tab={tab} createdClaimId={tab === 'claims' ? params.get('created') : null}
+    target={tab !== 'lost' && target && /^[1-9]\d*$/.test(target) ? target : null} />
 }

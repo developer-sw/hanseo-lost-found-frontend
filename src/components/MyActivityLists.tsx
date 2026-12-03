@@ -17,6 +17,7 @@ export interface ActivityListsData {
 interface MyActivityListsProps {
   activity: ActivityListsData
   live?: boolean
+  notificationTarget?: string
   tab: MyActivityTab
   getLostMatchHref: (report: { id: string }) => string
   getEditHref: (kind: 'lost' | 'found', id: string) => string
@@ -83,7 +84,7 @@ function ItemThumbnail({ src, name }: { src: string; name: string }) {
 }
 
 export function MyActivityLists({
-  activity, live = false, tab, getLostMatchHref, getEditHref, getDetailHref, getHandoverHref, onAction,
+  activity, live = false, tab, getLostMatchHref, getEditHref, getDetailHref, getHandoverHref, onAction, notificationTarget,
 }: MyActivityListsProps) {
   const emptyState = emptyStates[tab]
   const count = tab === 'lost' ? activity.lostReports.length : tab === 'found' ? activity.foundReports.length : activity.claims.length
@@ -147,10 +148,11 @@ export function MyActivityLists({
           const locked = live && item.status !== 'STORED'
           const hasDemoClaims = 'hasClaimRequests' in item && item.hasClaimRequests
           const handoverHref = (isAwaitingPickup || (live && item.status === 'CLAIMED')) && item.handoverId ? getHandoverHref?.(item.handoverId) : undefined
+          const linked = item.id === notificationTarget
 
           return (
             <li key={item.id}>
-              <article className="my-list-card">
+              <article className="my-list-card" id={linked ? 'notification-target' : undefined} data-notification-target={linked || undefined}>
                 <div className="my-list-card__main">
                   <ItemThumbnail src={item.image} name={item.name} />
                   <div className="my-list-card__content">
@@ -203,11 +205,12 @@ export function MyActivityLists({
         const { item } = claim
         const isApproved = claim.status === 'APPROVED'
         const isCompleted = claim.status === 'COMPLETED'
+        const linked = claim.id === notificationTarget
         const handoverHref = (isApproved || isCompleted) && claim.handoverId ? getHandoverHref?.(claim.handoverId) : undefined
 
         return (
           <li key={claim.id}>
-            <article className="my-list-card">
+            <article className="my-list-card" id={linked ? 'notification-target' : undefined} data-notification-target={linked || undefined}>
               <div className="my-list-card__main">
                 <ItemThumbnail src={item.image} name={item.name} />
                 <div className="my-list-card__content">

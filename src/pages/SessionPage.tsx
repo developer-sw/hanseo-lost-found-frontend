@@ -45,6 +45,7 @@ export function sessionPage(path: string, params: URLSearchParams, auth: AuthSta
       </div>
     </PendingPage>
   }
+  if (path === '/account' && params.get('tab') === 'notifications') return
   if (path === '/my' || path === '/report' || path === '/report/lost' || path === '/report/found' || getHandoverId(path) || getMatchReportId(path) || audience === 'both') return
   const title = titles[path] ?? (path.startsWith('/found/') ? '습득물 상세' : path.startsWith('/handover/') ? '전달 진행' : '자동 매칭 결과')
   return <PendingPage title={title} message="이 화면의 실제 데이터 연동을 준비하고 있습니다." />

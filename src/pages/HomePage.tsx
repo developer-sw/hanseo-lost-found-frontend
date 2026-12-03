@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth'
 import { liveAuth } from '../services/config'
 import { loginLink } from '../app/authRoutes'
 import { useHandovers } from '../hooks/useHandover'
+import { useNotifications } from '../hooks/useNotifications'
 import { Icon } from '../components/Icon'
 import { useReadQuery } from '../hooks/useReadQuery'
 import { catalogApi } from '../services/catalog'
@@ -35,11 +36,12 @@ const readRecent = (signal: AbortSignal) => readFoundItems.list({ size: 3 }, sig
 function ApiHomePage() {
   const auth = useAuth()
   const { activeHref, view } = useHandovers()
+  const { state: notifications } = useNotifications()
   const signedIn = auth.status === 'authenticated'
   const student = signedIn && auth.user.role === 'student'
   const categories = useReadQuery(catalogApi.listCategories)
   const recent = useReadQuery(readRecent, signedIn, auth, view.activityRevision)
-  const summary = useReadQuery(myActivityApi.getSummary, student, auth, view.activityRevision)
+  const summary = useReadQuery(myActivityApi.getSummary, student, auth, view.activityRevision + notifications.activityRevision, true)
   const handoverHref = activeHref ?? '/guide#handover'
 
   let recentNotice

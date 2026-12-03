@@ -1,5 +1,51 @@
 # API v1.9 프론트엔드 연동 기록
 
+## I9 학생 알림
+
+I9 시작 시 프론트엔드 `main`은 `99a969e89d3aafaa32fc54f73e91caf57ac730cf`, 백엔드 `main`은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이었다. 두 원격 참조를 대조했다. [API v1.9 알림 명세](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md#알림-종-아이콘)
+
+| 실제 API | 동작 |
+| --- | --- |
+| GET `/api/me/notifications` | 최근 30건의 서버 순서를 유지한다. 등록 시각과 ID 모두 내림차순이다. 읽은 알림도 표시한다. |
+| GET `/api/me/notifications/unread-count` | 학생의 전체 미확인 건수를 표시한다. 100건부터 종에는 99+, 패널과 접근성 이름에는 실제 개수를 표시한다. |
+| PATCH `/api/me/notifications/{id}/read` | 서버가 반환한 항목으로 읽음 상태를 즉시 갱신한 뒤 전체 건수와 열려 있는 목록을 다시 읽는다. 이미 읽은 항목은 바로 이동한다. 요청이 실패하면 관련 화면으로 직접 이동할 수 있다. |
+| PATCH `/api/me/notifications/read-all` | 서버의 변경 건수를 표시하고 목록과 전체 건수를 다시 읽는다. 처리 직후 도착한 알림은 서버 응답에 따라 읽지 않음으로 표시한다. |
+
+학생 공통 헤더의 종은 PC에서 드롭다운, 모바일에서 배경 스크롤을 막는 모달을 연다. 전체 화면은 `/account?tab=notifications`에 있다. 본문에 서버의 메시지를 텍스트로 표시한다. 알 수 없는 유형은 일반 알림으로 표시하고 지원하지 않는 대상은 링크를 만들지 않는다. `HANDOVER`는 실제 전달 ID, `CLAIM`과 `FOUND_ITEM`은 마이페이지의 신청·습득 신고 항목으로 이동한다. 대상 ID는 URL에 보존하며 해당 항목을 강조한다. 실제 시간 응답은 ISO 8601의 `+09:00` 오프셋을 포함했다. 기존 변환기는 오프셋을 보존하고 오프셋이 없는 서버 시각은 한국 시각으로 처리한다.
+
+학생 세션마다 조회 상태를 하나씩 운영한다. 로그인·복원·화면 진입·포커스 복귀에 즉시 확인하고, 활성 탭에서는 이전 읽지 않은 수 조회가 끝난 뒤 30초 후 다시 확인한다. 알림 화면과 패널이 닫힌 동안에는 전체 목록을 주기적으로 요청하지 않는다. 숨겨지면 조회와 타이머를 정리한다. 읽음 요청을 시작할 때 이전 GET을 취소하고, 응답이 유실되면 GET으로 실제 결과를 확인한다. 조회가 실패하면 마지막 정상값을 유지한다. 알림 상태와 메시지는 학생별 메모리에만 두며, 로그아웃·계정 전환·세션 만료 시 정리한다.
+
+정상적인 알림 개수 조회마다 I8 활성 전달 목록을 갱신한다. 읽지 않은 개수가 같아도 신규 전달을 발견하며, 기존 활성 전달의 5초 상세 조회는 자체 주기를 유지한다. 홈 진행 집계와 마이페이지 현재 탭은 서버에서 다시 읽는다. 새 응답을 기다리는 동안 이전 목록과 집계를 유지한다. 신고 폼 입력은 알림 갱신의 영향을 받지 않는다.
+
+### I9 검증 결과
+
+| 환경 | 확인 결과 |
+| --- | --- |
+| 격리 Spring Boot·H2, 별도 학생 세션 3개와 관리자 | 복수 신청에서 습득자에게 `CLAIM_RECEIVED` 두 건, 승인 때 주인에게 `CLAIM_APPROVED`, 다른 신청자에게 `CLAIM_REJECTED`, 습득자에게 `HANDOVER_STARTED`가 생성됐다. 개별 거절은 대상 학생에게만 전달됐고 비공개 사유는 학생 응답에 없었다. 양측 준비 시 `HANDOVER_READY`와 학군단 추천의 `HANDOVER_PLACE_SET`, 수령 후 습득자에게 `HANDOVER_DONE`을 확인했다. |
+| 서버 집계와 상태 | 최근 30건과 읽지 않은 35건을 동시에 확인했다. 전체 읽음 응답은 `updatedCount: 35`, 다시 조회한 읽지 않은 수는 0이었다. 읽은 상태가 새로고침 후에도 유지됐다. 읽음 재호출 200, 비로그인 401, 관리자·다른 학생의 알림 403, 없는 알림 404를 확인했다. |
+| 전달 발견·트랜잭션 | 이전 알림 한 건을 읽는 동안 새 알림 한 건을 생성해 개수가 그대로일 때도 실제 30초 조회로 전달을 발견했다. 홈과 마이페이지를 유지한 채 실제 상태가 바뀌었다. 동시 준비에서 상대별 준비·장소 확정 알림은 각각 한 건이었다. 중복 신청·재승인·중복 준비·중복 완료에서 추가 성공 알림은 발생하지 않았다. 서버 코드의 알림 저장은 업무 트랜잭션의 `MANDATORY` 전파를 사용한다. 강제로 예외를 주입한 DB 롤백은 이번에 시험하지 않았다. |
+| 장애를 주입한 Chrome과 실제 H2 | 최초 503과 정상 조회 후 503, 30초 자동 복구, 개별 읽음 실패 후 업무 화면 이동을 확인했다. 실제 모두 읽음의 응답만 유실시키고 새 서버 알림을 생성하자 개수와 목록이 새 알림을 표시했다. PATCH는 한 번이었다. 다른 탭 로그아웃, 동일 계정 재로그인, 모의 세션 만료와 관리자 차단을 확인했다. |
+| 자동화·브라우저 | 프론트엔드 **62/62** 통과(기존 61건과 개별 읽음 경합 회귀 검사 1건). 백엔드 `NotificationApiTest` **6/6**, `HandoverApiTest` 16/16, `AdminClaimApiTest` 10/10. Chrome 1440·768·430·390·375px에서 목록 스크롤, 긴 메시지의 줄바꿈, 배경 스크롤, 포커스 복원과 가로 넘침을 확인했다. 실제 로그인 후 목적지 복귀, S3·S5 등록에서 이어지는 S4→S7→S8→S9, A1~A4와 S10을 재검증했다. 운영용 독립 데모와 API GPS·API 건물 모드에서 개발 전용 관리자·전달 데모 경로가 차단됐다. 개발용 독립 데모 S1~S10·A1~A4에서는 업무 API·업로드 요청이 0건이었다. 빌드, 린트, 개발 서버, Git 공백 검사도 통과했다. |
+| 별도 1분 세션 H2 | 독립 세션 세 개를 비교했다. 요청 없이 65초가 지난 세션은 401 `SESSION_EXPIRED`였다. 30초와 60초에 알림 개수를 조회한 세션과 5초마다 실제 전달 상세를 조회한 세션은 모두 65초에도 200이었다. 백엔드 인증 인터셉터는 두 경로에서 `request.getSession(false)`로 기존 HTTP 세션을 읽는다. 서버가 인식하는 요청 기준 유휴 시간은 두 조회 모두로 연장된다. |
+| 공유 서버 | 알림 개수 GET이 터널에서 404 `ERR_NGROK_3200`을 반환했다. 업무 변경과 읽음 처리는 격리 서버에서 실행했다. |
+
+기준 백엔드를 별도 H2와 임시 업로드 경로로 실행한 뒤, Vite의 개발 프록시를 그 서버로 지정하면 재현할 수 있다. 세 학생과 관리자는 독립 브라우저 세션을 사용한다. 습득자가 물품을 등록하고 다른 두 학생이 수령을 신청한다. 한 명을 승인한 뒤 양측의 화면을 그대로 두고 다음 정상 조회를 기다린다. 시연 건물은 인문사회관과 연암도서관을 선택하고 주인 세션에서 수령을 확인한다.
+
+### I9 최종 검토
+
+- 이전 35건 캡처는 전체 알림 페이지에서 촬영했다. 해당 페이지에서는 이미 같은 목적지에 있으므로 헤더 패널의 ‘전체 알림 보기’를 의도적으로 생략한다. 일반 화면에서는 다섯 너비 모두에서 긴 30건 목록의 내부 스크롤 끝까지 이동한 뒤에도 하단 링크를 누를 수 있었다. PC 계정명과 모바일 계정 버튼도 정상 표시됐다. 캡처의 단색 영역은 개인정보 마스킹이다.
+- 개별 읽음 응답으로 해당 항목을 먼저 갱신한 뒤, 열려 있는 목록과 서버 전체 건수를 다시 조회하도록 보완했다. 읽음 처리 중 새 알림이 도착해 건수가 유지돼도 목록에는 즉시 반영된다. null 링크 표시는 격리 서버 응답에 해당 필드를 주입해 검증했다. 읽음 요청 자체는 격리 서버에서 처리했다.
+- 공유 MySQL 동시성·강제 롤백, 실제 스마트폰 GPS·세션·키보드·사진 선택, 실제 30분 유휴 만료는 I10 검증 대상이다. HTTP 요청 기준 유휴 만료와 사용자 조작 기준 유휴 만료, 자동 폴링의 세션 유지 여부, 필요 시 최대 세션 유지 시간은 백엔드 팀과 협의한다. I8 시연 대본의 도보 시간은 서버의 129초·125초를 올림한 화면 표시인 약 3분에 맞출 필요가 있다.
+
+### I9 변경 파일
+
+| 영역 | 파일 |
+| --- | --- |
+| 앱·라우트·화면 | `src/app/App.tsx`, `src/app/myActivityRoutes.ts`, `src/pages/SessionPage.tsx`, `src/pages/NotificationsPage.tsx`, `src/pages/HomePage.tsx`, `src/pages/MyActivityPage.tsx` |
+| 컴포넌트·스타일 | `src/components/Header.tsx`, `src/components/NotificationBell.tsx`, `src/components/NotificationList.tsx`, `src/components/MyActivityLists.tsx`, `src/components/StudentHandoverLayout.tsx`, `src/styles/notifications.css` |
+| 상태·변환·테스트 | `src/hooks/useNotifications.ts`, `src/hooks/useReadQuery.ts`, `src/services/notificationSession.ts`, `src/services/handoverSession.ts`, `src/utils/activityApiAdapters.ts`, `tests/notification-session.test.mjs` |
+| 문서 | `README.md`, `docs/api-v1.9-integration.md` |
+
 ## I8 학생 전달 진행과 보행 그래프
 
 프론트엔드 기준은 `6a336fbc6c7bc1cebac31bf3a92fb6a52fd8f18f`, 백엔드 기준은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. 시작 시 두 원격 `main`과 프론트엔드의 깨끗한 작업 트리를 확인했다. 다음 결과는 API v1.9의 당사자 권한, 실제 Controller·Service·DTO, 보행 그래프 데이터와 대조했다. [API 명세](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [전달 서비스](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/handover/HandoverService.java) · [보행 그래프 ERD](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/docs/ERD.md)

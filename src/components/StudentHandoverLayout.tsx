@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getHandoverId, getHandoverPath } from '../app/handoverRoutes'
 import { HandoverContext, useHandovers } from '../hooks/useHandover'
+import { NotificationContext } from '../hooks/useNotifications'
 import { LiveHandoverPanel } from '../pages/HandoverPage'
 import { HandoverSession } from '../services/handoverSession'
+import { NotificationSession } from '../services/notificationSession'
+import { notificationsApi } from '../services/notifications'
 import { Icon } from './Icon'
 
 function ActiveHandovers({ detailId }: { detailId?: string }) {
@@ -28,9 +31,10 @@ function ActiveHandovers({ detailId }: { detailId?: string }) {
   )
 }
 
-export function StudentHandoverLayout({ pathname, children }: { pathname: string; children: ReactNode }) {
+export function StudentHandoverLayout({ pathname, header, children }: { pathname: string; header: ReactNode; children: ReactNode }) {
   const detailId = getHandoverId(pathname)
   const [session] = useState(() => new HandoverSession())
+  const [notifications] = useState(() => new NotificationSession(notificationsApi, session.refreshActiveList))
   const previousPath = useRef(pathname)
   useEffect(() => {
     const stop = session.start(detailId, !document.hidden)
@@ -48,14 +52,31 @@ export function StudentHandoverLayout({ pathname, children }: { pathname: string
   }, [session, detailId])
 
   useEffect(() => {
+    const stop = notifications.start(!document.hidden)
+    function visibility() { notifications.setVisible(!document.hidden) }
+    function focus() { if (!document.hidden) notifications.refresh() }
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('focus', focus)
+    window.addEventListener('pagehide', stop)
+    return () => {
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('focus', focus)
+      window.removeEventListener('pagehide', stop)
+      stop()
+    }
+  }, [notifications])
+
+  useEffect(() => {
     if (previousPath.current !== pathname) {
       previousPath.current = pathname
       session.pageChanged()
+      notifications.refresh()
     }
-  }, [session, pathname])
+  }, [session, notifications, pathname])
 
-  return <HandoverContext.Provider value={session}>
+  return <HandoverContext.Provider value={session}><NotificationContext.Provider value={notifications}>
+    {header}
     <ActiveHandovers detailId={detailId} />
     {children}
-  </HandoverContext.Provider>
+  </NotificationContext.Provider></HandoverContext.Provider>
 }

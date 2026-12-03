@@ -4,6 +4,7 @@ import { loginLink, protectedAudience } from '../app/authRoutes'
 import { liveAuth } from '../services/config'
 import hanseoLogo from '../assets/hanseo-logo.webp'
 import { Icon, type IconName } from './Icon'
+import { NotificationBell } from './NotificationBell'
 import '../styles/navigation.css'
 
 type HeaderProps = {
@@ -107,9 +108,11 @@ export function Header({ pathname, search }: HeaderProps) {
         </nav>
 
         <div className="site-header__actions">
-          <a className="site-header__notifications" href="/account?tab=notifications" aria-label="알림 안내" aria-current={isNotifications ? 'page' : undefined}>
+          {liveAuth && auth.status === 'authenticated' && auth.user.role === 'student'
+            ? <NotificationBell current={isNotifications} />
+            : !(auth.status === 'authenticated' && auth.user.role === 'admin') && <a className="site-header__notifications" href="/account?tab=notifications" aria-label="알림 안내" aria-current={isNotifications ? 'page' : undefined}>
             <Icon name="bell" size={22} />
-          </a>
+          </a>}
           <a className="site-header__account" data-live={liveAuth || undefined} aria-label={accountLabel} href={accountHref} aria-current={isAccount && !isNotifications ? 'page' : undefined}>
             <Icon name="user" size={18} />
             <span>{accountLabel}</span>

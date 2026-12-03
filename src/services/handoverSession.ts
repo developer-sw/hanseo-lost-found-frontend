@@ -111,10 +111,14 @@ export class HandoverSession {
 
   refresh = () => {
     if (!this.running || !this.visible) return
-    void this.discover()
+    this.refreshActiveList()
     const ids = new Set([...this.view.activeIds, ...this.pendingFinalReads])
     if (this.detailId) ids.add(this.detailId)
     for (const id of ids) void this.read(id)
+  }
+
+  refreshActiveList = () => {
+    if (this.running && this.visible) void this.discover()
   }
 
   pageChanged() {
