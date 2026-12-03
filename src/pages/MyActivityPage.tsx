@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getFoundItemPath } from '../app/foundItemRoutes'
+import { useHandovers } from '../hooks/useHandover'
 import { getDemoHandoverPath, getHandoverPath } from '../app/handoverRoutes'
 import { getMatchResultPath, MATCH_DEMO_PATH } from '../app/matchRoutes'
 import { getMyActivityPath, getMyActivityTab, type MyActivityTab } from '../app/myActivityRoutes'
@@ -309,8 +310,9 @@ function LiveMyActivity({ tab, createdClaimId }: { tab: MyActivityTab; createdCl
   const auth = useAuth()
   const student = auth.status === 'authenticated' && auth.user.role === 'student' ? auth.user : undefined
   const load = useCallback((signal: AbortSignal) => readTab(tab, signal), [tab])
-  const list = useReadQuery(load, Boolean(student), student)
-  const summary = useReadQuery(myActivityApi.getSummary, Boolean(student), student)
+  const { activeHref, view } = useHandovers()
+  const list = useReadQuery(load, Boolean(student), student, view.activityRevision)
+  const summary = useReadQuery(myActivityApi.getSummary, Boolean(student), student, view.activityRevision)
   const [action, setAction] = useState<MyActivityAction | null>(null)
   const [notice, setNotice] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
@@ -340,7 +342,7 @@ function LiveMyActivity({ tab, createdClaimId }: { tab: MyActivityTab; createdCl
       </header>
       {(notice || acceptedClaim) && <p className="report-feedback" role="status">{notice || '수령 신청을 접수했습니다.'}</p>}
       <ActivityOverview account={student} summary={snapshot} pending={summary.result.status === 'loading'} retry={summary.retry} />
-      {snapshot?.activeHandoverId && <a className="secondary-link" href={getHandoverPath(String(snapshot.activeHandoverId))}>진행 중인 전달 보기</a>}
+      {activeHref && <a className="secondary-link" href={activeHref}>진행 중인 전달 보기</a>}
       <nav className="my-activity__tabs" aria-label="마이페이지 메뉴">
         {tabs.map(({ key, label, icon }) => (
           <a key={key} href={getMyActivityPath(key)} aria-current={tab === key ? 'page' : undefined}><Icon name={icon} size={19} />{label}</a>

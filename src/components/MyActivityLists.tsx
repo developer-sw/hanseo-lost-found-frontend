@@ -170,7 +170,7 @@ export function MyActivityLists({
                       {isAwaitingPickup && (
                         <p className="my-list-card__notice my-list-card__notice--handover">
                           주인이 확정되었습니다. 보관 중인 물품을 분실자에게 직접 전달합니다.
-                          {!handoverHref && ' 전달 진행 화면은 준비 중입니다.'}
+                          {!handoverHref && (live ? ' 연결된 전달 정보가 없습니다.' : ' 전달 진행 화면은 준비 중입니다.')}
                         </p>
                       )}
                       {hasDemoClaims && <p className="my-list-card__notice">수령 신청이 있는 습득 신고는 삭제할 수 없습니다.</p>}
@@ -223,7 +223,7 @@ export function MyActivityLists({
               <div className="my-list-card__footer">
                 <div className="my-list-card__notices">
                   <p className={isApproved ? 'my-list-card__notice my-list-card__notice--handover' : 'my-list-card__notice'}>
-                    {claimGuidance[claim.status]}{isApproved && !handoverHref && ' 전달 진행 화면은 준비 중입니다.'}
+                    {claimGuidance[claim.status]}{isApproved && !handoverHref && (live ? ' 연결된 전달 정보가 없습니다.' : ' 전달 진행 화면은 준비 중입니다.')}
                   </p>
                 </div>
                 <div className="my-list-card__actions">

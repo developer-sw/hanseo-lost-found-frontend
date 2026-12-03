@@ -1,5 +1,6 @@
 import { getHandoverPath } from '../app/handoverRoutes'
 import { getMyActivityPath } from '../app/myActivityRoutes'
+import { validCoordinates } from '../services/handoverLocation'
 import { resolveApiImageUrl } from '../services/config'
 import type { ApiHandover, ApiHandoverBuilding, ApiHandoverReadyRequest, ApiMyActivitySummary, ApiMyClaim, ApiMyFoundItem, ApiNotification, ApiNotificationLink } from '../types/activityApi'
 import type { HandoverPlace, HandoverReadyInput, HandoverRole } from '../types/handover'
@@ -33,24 +34,27 @@ export function toMyClaimView({ claimId, status, requestedAt, foundItem, handove
 
 export function toHandoverReadyRequest(input: HandoverReadyInput): ApiHandoverReadyRequest {
   if (input.type === 'gps') {
-    if (!Number.isFinite(input.latitude) || !Number.isFinite(input.longitude)) throw new TypeError('Invalid handover coordinates')
+    if (!validCoordinates(input.latitude, input.longitude)) throw new TypeError('Invalid handover coordinates')
     return { lat: input.latitude, lng: input.longitude }
   }
 
   const buildingId = Number(input.buildingId)
-  if (!/^\d+$/.test(input.buildingId) || !Number.isSafeInteger(buildingId)) throw new TypeError('Invalid API building ID')
+  if (!/^[1-9]\d*$/.test(input.buildingId) || !Number.isSafeInteger(buildingId)) throw new TypeError('Invalid API building ID')
   return { buildingId }
 }
 
 function toHandoverPlace({ buildingId, name, method, myWalkSeconds, otherWalkSeconds }: ApiHandoverBuilding) {
+  function minutes(seconds: number | null) {
+    return method === 'WALK_GRAPH' && seconds !== null && Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds / 60) : null
+  }
   return {
     id: String(buildingId),
     name,
     method,
     myWalkSeconds,
     otherWalkSeconds,
-    myWalkMinutes: myWalkSeconds === null ? null : Math.ceil(myWalkSeconds / 60),
-    otherWalkMinutes: otherWalkSeconds === null ? null : Math.ceil(otherWalkSeconds / 60),
+    myWalkMinutes: minutes(myWalkSeconds),
+    otherWalkMinutes: minutes(otherWalkSeconds),
   } satisfies HandoverPlace
 }
 

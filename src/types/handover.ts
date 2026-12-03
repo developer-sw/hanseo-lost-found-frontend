@@ -25,10 +25,12 @@ export interface HandoverPlace extends HandoverBuilding {
 
 export interface HandoverRecord {
   handoverId: string
-  item: Pick<FoundItemDetail, 'id' | 'name' | 'category' | 'building' | 'image'> & { status: 'AWAITING_PICKUP' | 'CLAIMED' }
+  item: Pick<FoundItemDetail, 'id' | 'name' | 'building' | 'image'> & { category?: FoundItemDetail['category']; categoryName?: string; status: 'AWAITING_PICKUP' | 'CLAIMED' }
   claimId: string
   claimStatus: 'APPROVED' | 'COMPLETED'
   status: HandoverStatus
+  finderReady?: boolean
+  ownerReady?: boolean
   finderReadyUntil: string | null
   ownerReadyUntil: string | null
   building: HandoverPlace | null
@@ -43,6 +45,7 @@ export interface HandoverSnapshot {
 }
 
 export type HandoverFailure = {
+  code?: string
   status: 'unavailable' | 'sign-in-required' | 'expired' | 'forbidden' | 'not-found' | 'conflict' | 'network-error' | 'error'
 }
 
@@ -62,14 +65,9 @@ export type HandoverActionError = HandoverFailure | HandoverLocationFailure
 export type HandoverLocationResult = { status: 'ready'; input: Extract<HandoverReadyInput, { type: 'gps' }> } | HandoverLocationFailure
 
 export interface HandoverService {
-  readonly connected: boolean
-  getById(handoverId: string, signal?: AbortSignal): Promise<HandoverResult>
-  listActive(signal?: AbortSignal): Promise<{ status: 'ready'; ids: readonly string[] } | HandoverFailure>
-  setReady(handoverId: string, input: HandoverReadyInput, signal?: AbortSignal): Promise<HandoverResult>
-  resetPlace(handoverId: string, signal?: AbortSignal): Promise<HandoverResult>
-  complete(handoverId: string, signal?: AbortSignal): Promise<HandoverResult>
-  listBuildings(signal?: AbortSignal): Promise<{
-    status: 'ready'
-    buildings: readonly (HandoverBuilding & { demoSelectable: boolean })[]
-  } | HandoverFailure>
+  getById(id: string, signal: AbortSignal): Promise<HandoverSnapshot>
+  listActive(signal: AbortSignal): Promise<readonly HandoverSnapshot[]>
+  setReady(id: string, input: HandoverReadyInput, signal: AbortSignal): Promise<HandoverSnapshot>
+  resetPlace(id: string, signal: AbortSignal): Promise<HandoverSnapshot>
+  complete(id: string, signal: AbortSignal): Promise<HandoverSnapshot>
 }

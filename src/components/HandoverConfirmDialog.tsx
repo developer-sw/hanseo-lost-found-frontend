@@ -4,7 +4,7 @@ import type { HandoverAction } from '../types/handover'
 const confirmationCopy = {
   ready: {
     question: '현재 위치를 확인할까요?',
-    description: '현재 위치를 한 번 확인하여 두 사람에게 공평한 교내 전달 장소를 추천합니다. 상대방에게는 추천 건물 이름만 표시됩니다.',
+    description: '현재 위치를 한 번 확인하여 두 사람에게 공평한 교내 전달 장소를 추천합니다. 상대방에게 내 좌표는 표시되지 않습니다.',
     confirm: '위치 확인하기',
     pending: '위치 확인 중…',
   },
@@ -22,8 +22,9 @@ const confirmationCopy = {
   },
 } satisfies Record<HandoverAction, { question: string; description: string; confirm: string; pending: string }>
 
-export function HandoverConfirmDialog({ action, demo, busy, allowed, error, onConfirm, onClose }: {
+export function HandoverConfirmDialog({ action, demo, busy, allowed, error, waitingReset, onConfirm, onClose }: {
   action: HandoverAction
+  waitingReset?: boolean
   demo: boolean
   busy: boolean
   allowed: boolean
@@ -40,7 +41,9 @@ export function HandoverConfirmDialog({ action, demo, busy, allowed, error, onCo
   const [pending, setPending] = useState(false)
   const [attempted, setAttempted] = useState(false)
   const [unexpectedError, setUnexpectedError] = useState('')
-  const { question, description, confirm: confirmLabel, pending: pendingLabel } = confirmationCopy[action]
+  const { question, description, confirm: confirmLabel, pending: pendingLabel } = waitingReset
+    ? { question: '내 이동 가능 상태를 해제할까요?', description: '내 상태만 대기로 돌아갑니다. 상대방의 이동 가능 상태는 유지됩니다.', confirm: '이동 가능 해제', pending: '처리 중…' }
+    : confirmationCopy[action]
   const isBusy = busy || pending
 
   useEffect(() => {
@@ -88,9 +91,8 @@ export function HandoverConfirmDialog({ action, demo, busy, allowed, error, onCo
     }
   }
 
-  const feedback = !allowed && !isBusy
-    ? '전달 상태가 바뀌었습니다. 창을 닫고 최신 상태를 확인해 주세요.'
-    : attempted && !isBusy ? error || unexpectedError : undefined
+  const feedback = !isBusy && ((attempted && (error || unexpectedError))
+    || (!allowed && '전달 상태가 바뀌었습니다. 창을 닫고 최신 상태를 확인해 주세요.'))
 
   return (
     <dialog

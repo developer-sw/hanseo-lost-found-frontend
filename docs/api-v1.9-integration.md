@@ -1,5 +1,67 @@
 # API v1.9 프론트엔드 연동 기록
 
+## I8 학생 전달 진행과 보행 그래프
+
+프론트엔드 기준은 `6a336fbc6c7bc1cebac31bf3a92fb6a52fd8f18f`, 백엔드 기준은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. 시작 시 두 원격 `main`과 프론트엔드의 깨끗한 작업 트리를 확인했다. 다음 결과는 API v1.9의 당사자 권한, 실제 Controller·Service·DTO, 보행 그래프 데이터와 대조했다. [API 명세](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [전달 서비스](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/handover/HandoverService.java) · [보행 그래프 ERD](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/docs/ERD.md)
+
+| 요청 | 화면 동작 |
+| --- | --- |
+| GET `/api/me/handovers` | 로그인·세션 복원 후 당사자의 진행 중인 전달을 서버 순서대로 표시한다. 같은 전달 ID나 물품은 한 번 표시한다. |
+| GET `/api/handovers/{id}` | 공통 패널과 상세 주소 `/handover/{id}`가 동일한 상태를 읽는다. 역할은 응답의 `myRole`, 사진은 서버의 `imageUrl`을 사용한다. 완료 이력은 당사자가 상세에서 다시 읽을 수 있다. |
+| POST `/api/handovers/{id}/ready` | GPS에서는 동의 후 위도·경도를 한 번 전송한다. 서버 시연에서는 선택한 숫자형 `buildingId`만 전송한다. 성공 시 응답 전체로 갱신한다. |
+| POST `/api/handovers/{id}/reset` | WAITING은 내 준비 해제, PLACE_SET은 양측 준비와 장소 초기화다. 확인창을 연 뒤 화면의 상태가 바뀌면 기존 의도로 처리할 수 없다. |
+| POST `/api/handovers/{id}/receive` | 확정된 주인이 실제 수령을 확인하면 한 번 요청한다. WAITING에서도 가능하다. DONE에서 완료 일시와 장소 기록을 보여 준다. |
+| GET `/api/buildings` | 서버 시연용 선택기를 열면 기존 건물 API에서 `demoSelectable=true`인 항목만 사용한다. 조회 오류는 같은 위치에서 재시도할 수 있다. |
+
+### 패널, 폴링 및 위치
+
+- 학생 공통 레이아웃의 접힌 카드에 물품명·역할·상대 준비 상태와 확정된 건물이 표시된다. 홈·검색·상세·신고·마이페이지에서 펼칠 수 있다. 홈과 마이페이지의 진행 링크는 한 건이면 실제 상세, 여러 건이면 같은 페이지의 전달 목록으로 이동한다. 신고·신청 개별 카드와 완료 이력은 각 전달 ID로 이동한다.
+- 학생별 메모리 상태에서 전달 ID마다 하나의 요청을 관리한다. 처음에 즉시 상세를 조회하고, 이전 요청이 끝난 뒤 5초 후 다음 상세를 조회한다. 접혀 있어도 조회한다. 숨겨진 탭은 타이머와 진행 중인 조회를 정리하고 복귀 시 목록·상세를 다시 읽는다. 완료, 로그아웃, 세션 만료 또는 접근권한 상실 시 해당 조회를 중단한다.
+- 신규 승인은 로그인, 페이지 진입, 포커스·가시성 복귀, 수동 새로고침 시 발견한다. 처음 조회한 목록이 비어 있으면 상세 타이머를 만들지 않는다. 이미 추적하던 전달이 목록에서 빠지면 상세를 다시 읽어 완료 또는 권한 상실을 확인한다. 같은 화면에 계속 머무르면 새 전달 발견이 늦어질 수 있다. I9 알림에서 같은 목록 갱신을 호출할 수 있다. 비활성 탭·느린 네트워크에서는 5초보다 늦어질 수 있다.
+- 일시적인 오류는 마지막 스냅샷을 유지하고, 갱신될 때까지 변경 버튼을 잠근다. 첫 조회부터 실패하면 오류와 재시도를 표시한다. 충돌과 POST 응답 유실은 GET으로 재확인한다. 작업 중 이전 GET은 취소하며 늦은 응답은 무시한다. 403·404에서는 이전 상세를 제거한다. 완료를 관찰하면 현재 화면의 관련 목록·집계를 다시 읽는다.
+- 서버의 `serverNow`에 브라우저의 단조 증가 시계 경과 시간을 더해 카운트다운한다. 두 사람의 ready 플래그와 각 만료 시각을 함께 확인하며 만료 경계에서 서버에 재조회한다. PLACE_SET 후 준비 시간이 지나도 장소는 서버 기록을 따른다. 장소 없이 수령한 DONE의 타임라인에는 이동·장소 단계에 ‘기록 없음’이 표시된다.
+- `VITE_DATA_MODE=api`에서 위치 방식의 기본값은 `VITE_HANDOVER_LOCATION_MODE=gps`다. HTTPS 또는 localhost에서 위치 확인 버튼을 누른 뒤 한 번 요청하며, 권한 거부·10초 시간 초과·위치 미지원·잘못된 좌표를 구분한다. 화면 이탈이나 로그아웃 뒤 늦은 결과는 폐기한다. 좌표는 URL·로그·브라우저 저장소에 기록하지 않는다. S10은 상대방의 좌표·이름·연락처를 표시하지 않는다.
+- `building`은 `app.demo-mode=true`인 서버에 실제 건물 ID를 제출하는 시연 방식이다. 나머지 DB 처리와 권한은 GPS 방식과 같다. 개발 서버에서 `VITE_DATA_MODE=demo`로 연 `/handover/demo`만 샘플 건물과 가상 역할 전환을 사용한다. 로컬·원격 프록시 설정 예시는 [README](../README.md#개발용-백엔드-연결)에 있다.
+
+### 실측 및 재현
+
+| 검증 환경 | 확인한 결과 |
+| --- | --- |
+| 격리 Spring Boot·H2, 실제 그래프 | 제공된 CSV에서 노드 30개·간선 35개·WALK_TIME 450행을 초기화했다. 습득자가 인문사회관, 주인이 연암도서관을 선택하자 양쪽에 **학군단(ROTC)**이 표시됐다. 서버는 주인에게 내 시간 125초·상대 시간 129초를, 습득자에게 그 반대를 보냈다. 두 값 모두 분 단위 올림으로 **약 3분**이다. 서버가 두 사람 중 더 오래 걸리는 시간을 최소화하고, 동점이면 시간 합과 건물 ID 순으로 정한다. [시연 대본](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/docs/DEMO_SCENARIO.md) |
+| 독립된 실제 학생 세션 2개와 관리자 | 두 신청 중 한 명을 확정한 뒤 두 당사자는 같은 WAITING 전달을 조회했고 거절된 학생은 403이었다. 접힌 패널에서도 상대의 준비를 확인했다. WAITING에서 본인만 해제, PLACE_SET에서 양측·건물 초기화, 재추천을 확인했다. 로그인한 주인의 receive 후 양쪽 DONE과 폴링 중단, 완료 시각, S9 신청 COMPLETED·습득물 CLAIMED·대기 신청 0건, 양측 진행 집계 감소를 확인했다. |
+| 같은 서버의 후속 화면 | A1 수령대기 1건 감소·수령완료 1건 증가, A2 CLAIMED, A3 COMPLETED, A4 DONE 및 장소·완료 일시, 습득자용 HANDOVER_DONE 알림 생성을 확인했다. 학생 검색과 자동 매칭에서 완료 물품이 제외됐다. 별도 전달은 WAITING에서 직접 완료하고 두 당사자의 이력과 장소 기록 없는 타임라인을 확인했다. |
+| 격리 서버 동시 요청 | 양측 ready는 각각 200으로 순차 처리돼 WAITING·PLACE_SET 응답이 나왔고 장소 확정 알림은 당사자별 한 건이었다. 같은 학생의 중복 ready는 409이며 기한이 연장되지 않았다. ready·reset 경합 및 reset·receive 경합은 각각 200 두 건으로 순서대로 적용됐고, 최종 상태는 각각 WAITING·DONE이었다. 중복 receive는 200·409, DONE 이후 ready·reset도 409였다. |
+| 백엔드 기존 테스트 | H2에서 HandoverApiTest 16건, PathGraphApiTest 10건, StraightLinePlaceRecommenderTest 7건, WalkingModelTest 7건, DemoScenarioTest 3건으로 총 **43/43** 통과. 테스트 시계를 31분 진행한 WAITING에서 준비 해제·좌표 정리·재요청, 45분 진행한 PLACE_SET의 장소 유지가 검증됐다. 그래프가 없는 테스트 데이터로 실제 STRAIGHT_LINE 응답과 빈 도보 시간도 확인했다. 실제 30분 대기 측정은 별도다. |
+| Chrome의 위치 모의·통신 장애 주입 | 위치 동의 전에 호출 0건, 동의 후 1건을 실제 격리 서버로 전송했다. 권한 거부·시간 초과·위치 미지원·비보안 컨텍스트·비정상 좌표·다른 탭 로그아웃 후 도착한 좌표에서 ready POST는 0건이었다. 브라우저 시계를 2040년으로 설정해도 실제 30분 기한이 정상 표시됐다. 첫 조회/건물 목록 실패와 재시도, 정상 조회 후 503과 자동 복구, 실제 ready 처리 후 응답 유실과 GET 복원, 모의 세션 만료와 폴링 중단을 확인했다. 만료·직선거리·장소 미확정 화면은 응답을 제어해 확인했다. |
+| 공유 서버 | 구현 당시 비로그인 GET 건물 목록은 200(17개 중 15개 선택 가능), 내 전달 목록은 401 LOGIN_REQUIRED였다. 최종 검토에서는 두 GET 모두 ngrok 터널에서 404를 반환했고 건물 요청에서 `ERR_NGROK_3200`을 확인했다. 이번 실행의 공유 백엔드 응답과 DB 상태는 미검증이며, 상태 변경은 모두 격리 서버에서 실행했다. |
+| 프론트엔드와 회귀 | **51/51** 통과(기존 49건과 목록·상세 응답 순서 회귀 검사 2건). 전달별 중복 조회·변경 차단, StrictMode 정리, 늦은 응답, DONE 정지, 권한 상실, 서버 시각·역할·도보 시간 등을 검사한다. 375·390·430·768·1440px에서 긴 건물명, 마지막 버튼, 고정 하단 메뉴, 모달·키보드 포커스를 점검했다. 1440·390px 독립 데모 S1~S10·A1~A4 주요 경로에서 업무 API·업로드 요청과 런타임 오류는 0건이었다. 격리 서버에서는 실제 로그인·세션 복원, S5 사진 등록, S3→S4→S7→S8→S9, 관리자 승인 후 S10 진입을 브라우저로 확인했다. |
+
+`npm run dev`, `npm run lint`, `npm run build`, `git diff --check`를 확인했다. 독립 데모, API GPS, API 건물 시연 설정으로 모두 빌드했다. 운영 빌드를 브라우저에서 열어 개발용 S10 및 관리자 데모 경로 접근 제한과 API 모드 당사자의 실제 수령 이력 조회를 확인했다. 브라우저의 페이지 복귀 이벤트를 재현해 세션 재확인과 전달 상세 재조회를 확인했다. 위치 서비스가 10초간 아무 응답도 주지 않는 경우에도 안내를 표시하고 ready 전송을 중단했다.
+
+재현하려면 기준 백엔드를 전용 H2 및 임시 업로드 디렉터리로 실행한다. `bootRun`의 런타임 클래스패스에 H2 드라이버를 포함하고, MySQL 호환 모드·`create-drop`·`app.data-dir=./data`·시연 모드를 사용한다. 두 학생과 관리자를 다른 브라우저 프로필로 로그인하고 새 물품에 신청·승인한 뒤, 각 학생의 S10에서 위의 두 건물을 선택한다. 도보 초는 두 세션의 전달 응답에서 확인하고 최종 수령은 주인 세션에서 실행한다.
+
+### I8 최종 검토
+
+- 활성 목록에서 먼저 빠진 전달은 화면에서 제거하고 마지막 상세 GET을 별도로 확인한다. 그 GET이 일시적으로 실패해도 복구 후 완료 이력 링크가 표시된다. 반대로 최초 상세 GET이 실패한 뒤 정상 목록이 도착하면 목록의 당사자 스냅샷을 표시하고, 상세가 복구될 때까지 변경 버튼을 잠근다.
+- S3·S5 등록 후 같은 문서 안에서 결과 화면으로 이동할 때 펼친 공통 패널과 선택한 건물을 유지한다. 화면 전환 시 대기 중인 GPS 요청은 취소한다. 두 학생이 모두 준비됐지만 추천 장소가 없는 WAITING에서는 준비를 해제한 뒤 현재 위치를 다시 등록하는 방법을 안내한다.
+- 서버 시연을 끈 별도의 H2 인스턴스에서 건물 ID로 보낸 ready는 400 `LOCATION_REQUIRED`였다. 학생 화면에 오류가 표시되고 준비 상태는 대기로 유지됐다. GPS 전송은 브라우저 모의 좌표로 검증했다. H2 직선거리 테스트는 백엔드의 Java 대체 계산을 실행한다. MySQL의 공간 함수 및 행 잠금은 전용 환경에서 확인해야 한다.
+- A4 상세를 관리자 세션으로 열어 주인 확정 영역의 두 역할과 이름이 화면에 렌더링되는 것을 확인했다. 기존 캡처의 단색 영역은 개인정보 마스킹이다. 격리용 물품명에는 별도 테스트 이름을 붙였고, S10 사진의 경로 및 내려받은 바이트는 업로드한 샘플 JPEG와 일치했다.
+
+### 후속 협의
+
+시연 대본의 ‘약 2분’은 현재 그래프의 초 단위 값 및 API의 올림 표시와 차이가 있어 발표 문구를 ‘약 3분’으로 맞출 필요가 있다. 권한·행 잠금의 공유 MySQL 검증은 전용 데이터 합의 후 진행한다. 상태가 확인창을 연 뒤 서버에서 먼저 바뀔 수 있으므로, 조건부 reset이 필요하면 백엔드와 버전 검증을 협의한다. 실제 iPhone의 HTTPS 위치 권한·캠퍼스 실측 GPS와 발표망 쿠키는 I10에 남아 있다. 다음 구현 단계는 I9 알림 조회·읽음 처리다.
+
+### I8 변경 파일
+
+| 영역 | 경로 |
+| --- | --- |
+| 설정·문서 | `.env.example`, `README.md`, `docs/api-v1.9-integration.md`, `src/types/vite-env.d.ts` |
+| 앱·공통 레이아웃 | `src/app/App.tsx`, `src/components/ActiveHandoverShortcut.tsx`를 대체한 `src/components/StudentHandoverLayout.tsx`, `src/pages/SessionPage.tsx` |
+| S10 화면·스타일 | `src/pages/HandoverPage.tsx`, `src/pages/HandoverDemoPage.tsx`, `src/components/HandoverPanel.tsx`, `src/components/HandoverConfirmDialog.tsx`, `src/styles/handover.css`, `src/data/demoHandovers.ts` |
+| 상태·서비스·타입 | `src/hooks/useHandover.ts`, `src/hooks/useReadQuery.ts`, `src/services/config.ts`, `src/services/handovers.ts`, `src/services/handoverSession.ts`, `src/services/handoverLocation.ts`, `src/types/handover.ts`, `src/utils/activityApiAdapters.ts`, `src/utils/handover.ts`, `src/utils/handoverMessages.ts` |
+| 학생 화면 연계 | `src/pages/HomePage.tsx`, `src/pages/MyActivityPage.tsx`, `src/components/MyActivityLists.tsx`, `src/pages/FoundItemDetailPage.tsx`, `src/pages/FoundItemsPage.tsx`, `src/pages/MatchResultsPage.tsx`, `src/pages/GuidePage.tsx` |
+| 자동화 테스트 | `tests/handover-workflow.test.mjs` |
+
 ## I7 · 관리자 업무(A1~A4)
 
 프론트엔드 기준 커밋은 `f480594d165b9093f9d823268775dc677dd8fcaa`, 백엔드 기준 커밋은 `983dcf1b57bd926a02a38f293afdb8efffde1613`이다. 두 저장소의 원격 main과 백엔드 Controller·DTO·Service, 시연 대본을 대조했다. [API 명세 v1.9](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/API_SPEC.md) · [승인·거절 트랜잭션](https://github.com/benerd03/HS-Lost-Find-Back/blob/983dcf1b57bd926a02a38f293afdb8efffde1613/src/main/java/kr/ac/hanseo/lostfound/admin/AdminClaimService.java)
@@ -56,7 +118,7 @@ S8은 앞뒤 공백을 정리한 증빙을 Java와 동일한 UTF-16 기준 최�
 
 S9의 습득물 목록에는 대기 신청 건수가 있으며 등록일과 수정용 카테고리·건물 ID는 상세에서 제공된다. 신청 목록은 물품 ID·이름·사진과 신청 상태·시각·전달 ID만 제공한다. 실제 모드의 목록은 연결된 분실 신고나 증빙을 표시하지 않는다. 습득물이 삭제돼도 과거 신청 정보가 남을 수 있으며 상세가 404면 기존 안내를 표시한다. S9에서 연결 신고 요약, 신청 물품의 카테고리 및 삭제 여부를 추가할지는 백엔드와 협의한다. 습득물의 등록 시각과 편집용 ID는 필요한 화면에서 상세를 조회하며, 소유 증빙은 수령 신청 POST의 본문으로만 전송한다.
 
-본인의 OPEN 분실 신고는 수정·종료할 수 있다. 삭제 가능 여부는 진행 중인 연결 신청을 확인하는 서버 판단을 따른다. CLOSED 신고는 수정·삭제 및 새 신청 연결이 제한되며 작성자는 S4 매칭 결과를 볼 수 있다. STORED 습득물은 수정·삭제할 수 있으며, PENDING 신청만 취소할 수 있다. 홈의 진행 중 전달과 S9의 전달 링크는 실제 서버 ID로 S10 준비 안내에 진입한다.
+본인의 OPEN 분실 신고는 수정·종료할 수 있다. 삭제 가능 여부는 진행 중인 연결 신청을 확인하는 서버 판단을 따른다. CLOSED 신고는 수정·삭제 및 새 신청 연결이 제한되며 작성자는 S4 매칭 결과를 볼 수 있다. STORED 습득물은 수정·삭제할 수 있으며, PENDING 신청만 취소할 수 있다. I6 당시 홈과 S9에서 실제 서버 ID로 열던 S10 준비 화면은 I8에서 전달 상세로 연결됐다.
 
 | 환경 | 확인 범위 |
 | --- | --- |

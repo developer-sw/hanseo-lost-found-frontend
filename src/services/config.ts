@@ -1,6 +1,8 @@
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() ?? ''
 export const liveAuth = import.meta.env.VITE_DATA_MODE === 'api'
 
+export const handoverLocationMode = import.meta.env.VITE_HANDOVER_LOCATION_MODE === 'building' ? 'building' : 'gps'
+
 export function getApiOrigin() {
   if (!apiBaseUrl) return ''
 

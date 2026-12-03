@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useState } from 'react'
 import type { ApiCreatedLostItem } from '../types/studentApi'
-import { ActiveHandoverShortcut } from '../components/ActiveHandoverShortcut'
+import { StudentHandoverLayout } from '../components/StudentHandoverLayout'
 import { Header } from '../components/Header'
 import { LoginForm } from '../components/LoginForm'
 import { MobileBottomNavigation } from '../components/MobileBottomNavigation'
@@ -28,14 +28,15 @@ import { getHandoverId, HANDOVER_DEMO_PATH } from './handoverRoutes'
 import { getMatchReportId, getMatchResultPath, MATCH_DEMO_PATH } from './matchRoutes'
 
 const AdminDemoPage = import.meta.env.DEV ? lazy(() => import('../pages/AdminDemoPage')) : undefined
-const HandoverDemoPage = import.meta.env.DEV ? lazy(() => import('../pages/HandoverDemoPage')) : undefined
+const HandoverDemoPage = import.meta.env.DEV && !liveAuth ? lazy(() => import('../pages/HandoverDemoPage')) : undefined
 
-function LostReportFlow({ reportId }: { reportId?: string }) {
+function LostReportFlow({ reportId, onNavigate }: { reportId?: string; onNavigate?: (path: string) => void }) {
   const [receipt, setReceipt] = useState<ApiCreatedLostItem>()
 
   function onCreated(result: ApiCreatedLostItem) {
     window.history.replaceState(null, '', getMatchResultPath(String(result.lostItemId)))
     setReceipt(result)
+    onNavigate?.(getMatchResultPath(String(result.lostItemId)))
     window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
@@ -88,7 +89,7 @@ function renderPage(pathname: string, params: URLSearchParams, onNavigate: (path
         </PendingPage>
       )
     case '/report/lost':
-      return <LostReportFlow />
+      return <LostReportFlow onNavigate={onNavigate} />
     case MATCH_DEMO_PATH:
       return !liveAuth || import.meta.env.DEV ? <DemoMatchResultsPage params={params} />
         : <PendingPage title="페이지를 찾을 수 없습니다" message="주소를 확인하거나 홈으로 돌아가 주세요." />
@@ -172,8 +173,9 @@ export function App() {
       <Header pathname={pathname} search={search} />
       {showStatus && auth.status === 'expired' && <p className="site-container session-notice" role="status">세션이 만료되었습니다. <a href="/account">다시 로그인</a></p>}
       {showStatus && auth.status === 'error' && <div className="site-container session-notice" role="status">{auth.message} <button type="button" onClick={restoreSession}>다시 시도</button></div>}
-      <Fragment key={pageKey}>{guarded ?? renderPage(pathname, params, setNavigatedPath)}</Fragment>
-      {!liveAuth && !pathname.startsWith('/handover/') && <ActiveHandoverShortcut />}
+      {liveAuth && user?.role === 'student' && pathname !== HANDOVER_DEMO_PATH && !adminSection && !pathname.startsWith('/admin/')
+        ? <StudentHandoverLayout key={pageKey} pathname={pathname}>{guarded ?? renderPage(pathname, params, setNavigatedPath)}</StudentHandoverLayout>
+        : <Fragment key={pageKey}>{guarded ?? renderPage(pathname, params, setNavigatedPath)}</Fragment>}
       <MobileBottomNavigation pathname={pathname} search={search} />
     </>
   )

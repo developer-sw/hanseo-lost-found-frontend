@@ -25,7 +25,7 @@ const readinessExamples = {
 type ReadinessExample = keyof typeof readinessExamples
 
 function getDemoView(result: HandoverResult) {
-  return { result, receivedAt: Date.now() }
+  return { result, receivedAt: performance.now() }
 }
 
 function DemoNotice({ status }: HandoverFailure) {

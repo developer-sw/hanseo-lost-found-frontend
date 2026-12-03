@@ -123,7 +123,7 @@
   margin-inline-end: auto;
 }
 
-.handover-panel__heading h1 {
+.handover-panel__heading :is(h1, h3) {
   color: var(--text);
   font-size: clamp(1.2rem, 3vw, 1.65rem);
   line-height: 1.28;
@@ -573,14 +573,88 @@
   color: #88382e;
 }
 
-.primary-link.handover-shortcut {
-  position: fixed;
-  z-index: 9;
-  inset-inline-end: var(--gutter);
-  inset-block-end: 1.15rem;
-  max-inline-size: calc(100vw - 2 * var(--gutter));
-  border-radius: 100vmax;
-  box-shadow: 0 4px 18px rgb(18 53 35 / 20%);
+.active-handovers {
+  display: grid;
+  gap: 0.65rem;
+  margin-block: 1rem;
+  scroll-margin-block-start: 1rem;
+}
+
+.active-handovers__heading,
+.active-handovers__heading h2,
+.handover-panel__walk-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 1rem;
+}
+
+.active-handovers__heading {
+  justify-content: space-between;
+}
+
+.active-handovers__heading h2 {
+  gap: 0.45rem;
+  color: var(--green-dark);
+  font-size: 1.05rem;
+}
+
+.active-handovers .handover-panel__heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.3rem 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.active-handovers .handover-panel__heading h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.active-handovers .handover-panel__heading p {
+  display: inline;
+  margin: 0;
+}
+
+.active-handovers .handover-panel__summary::before {
+  content: ' · ';
+}
+
+.handover-panel__heading {
+  flex-wrap: wrap;
+}
+
+.handover-panel__heading > div,
+.handover-panel__place-name strong {
+  overflow-wrap: anywhere;
+}
+
+.handover-panel__summary,
+.handover-panel__walk-times dt {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.handover-panel__walk-times {
+  gap: 0.65rem 1.5rem;
+  margin: 0.25rem 0;
+}
+
+.handover-panel__walk-times dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+.handover-panel__catalog {
+  grid-column: 1 / -1;
+  font-size: 0.875rem;
+}
+
+.handover-panel__catalog button,
+.active-handovers .handover-panel__issue button {
+  margin-inline-start: 0.35rem;
+  text-decoration: underline;
 }
 
 :root:has(.handover-dialog[open]) {
@@ -663,13 +737,21 @@
     flex: 1 1 auto;
     padding-inline: 0.65rem;
   }
-
-  .primary-link.handover-shortcut {
-    inset-block-end: calc(4.5rem + max(0.65rem, env(safe-area-inset-bottom)));
-  }
 }
 
 @media (max-width: 430px) {
+  .active-handovers .handover-panel__heading {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .active-handovers .handover-panel__heading > div {
+    grid-row: span 2;
+  }
+
+  .active-handovers .handover-panel__heading > :is(span, button) {
+    justify-self: end;
+  }
+
   .handover-panel__item {
     align-items: start;
   }

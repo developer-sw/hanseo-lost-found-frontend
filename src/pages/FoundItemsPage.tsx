@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { foundSearchHref, getFoundItemPath, getFoundSearchParams, toFoundSearchQuery } from '../app/foundItemRoutes'
+import { useHandovers } from '../hooks/useHandover'
 import { useReadQuery } from '../hooks/useReadQuery'
 import { catalogApi } from '../services/catalog'
 import { liveAuth } from '../services/config'
@@ -82,7 +83,8 @@ function ApiFoundItems({ initialParams }: { initialParams: URLSearchParams }) {
   const query = toFoundSearchQuery(search)
   const filters = useReadQuery(readFilters)
   const load = useCallback((signal: AbortSignal) => readFoundItems.list(toFoundSearchQuery(new URLSearchParams(queryString)), signal), [queryString])
-  const list = useReadQuery(load)
+  const { view } = useHandovers()
+  const list = useReadQuery(load, true, undefined, view.activityRevision)
 
   useEffect(() => {
     function restoreQuery() {

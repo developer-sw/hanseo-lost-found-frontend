@@ -1,4 +1,28 @@
-import type { HandoverActionError } from '../types/handover'
+import { ApiError } from '../services/apiClient'
+import type { HandoverActionError, HandoverFailure } from '../types/handover'
+
+export function handoverFailure(error: unknown): HandoverFailure {
+  if (!(error instanceof ApiError)) return { status: 'error' }
+  const { kind, code } = error
+  if (kind === 'session-expired') return { status: 'expired', code }
+  if (kind === 'sign-in-required' || kind === 'forbidden' || kind === 'not-found' || kind === 'conflict' || kind === 'network-error') {
+    return { status: kind, code }
+  }
+  return { status: 'error', code }
+}
+
+const serverMessages: Readonly<Record<string, string>> = {
+  HANDOVER_ALREADY_READY: '이미 이동 가능 상태입니다. 남은 시간을 확인해 주세요.',
+  HANDOVER_PLACE_SET: '이미 전달 장소가 정해졌습니다. 최신 장소를 확인해 주세요.',
+  HANDOVER_DONE: '이미 수령이 완료되었습니다.',
+  HANDOVER_NOT_PARTY: '해당 습득자와 확정된 주인만 이용할 수 있습니다.',
+  LOCATION_REQUIRED: '유효한 위치가 필요합니다. 건물 선택 시 서버의 시연 모드와 선택한 건물을 확인해 주세요.',
+  VALIDATION_FAILED: '요청값을 확인해 주세요.',
+}
+
+export function handoverErrorMessage(error: HandoverActionError) {
+  return ('code' in error && error.code && serverMessages[error.code]) || handoverActionMessages[error.status]
+}
 
 export const handoverActionMessages: Record<HandoverActionError['status'], string> = {
   unavailable: '전달 진행 API 연결이 필요합니다.',

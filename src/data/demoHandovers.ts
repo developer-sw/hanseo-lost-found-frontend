@@ -44,7 +44,10 @@ export function createDemoHandoverSession(initial: HandoverRecord, { recommended
         break
       }
       case 'reset':
-        handover = { ...handover, status: 'WAITING', building: null, placeSetAt: null, finderReadyUntil: null, ownerReadyUntil: null }
+        if (handover.status === 'PLACE_SET') {
+          handover = { ...handover, status: 'WAITING', building: null, placeSetAt: null, finderReadyUntil: null, ownerReadyUntil: null }
+        } else if (role === 'finder') handover = { ...handover, finderReadyUntil: null }
+        else handover = { ...handover, ownerReadyUntil: null }
         break
       case 'complete':
         handover = {

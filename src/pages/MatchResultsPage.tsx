@@ -7,6 +7,7 @@ import { MatchReportSummary } from '../components/MatchReportSummary'
 import { MatchStateNotice } from '../components/MatchStateNotice'
 import { getDemoMatchState, MATCH_DEMO_SCENARIOS, type MatchDemoScenario } from '../data/demoMatches'
 import { DEMO_MATCH_LOST_REPORT_ID, demoMyActivity } from '../data/demoMyActivity'
+import { useHandovers } from '../hooks/useHandover'
 import { useReadQuery } from '../hooks/useReadQuery'
 import { ApiError } from '../services/apiClient'
 import { liveAuth } from '../services/config'
@@ -124,14 +125,17 @@ function matchError(error: unknown): MatchViewState {
 export function ReportMatchResultsPage({ reportId, receipt }: { reportId: string; receipt?: ApiCreatedLostItem }) {
   const id = Number(reportId)
   const validId = /^\d+$/.test(reportId) && Number.isSafeInteger(id) && id > 0
+  const { view } = useHandovers()
+  const [receiptRevision] = useState(view.activityRevision)
   const [useReceipt, setUseReceipt] = useState(Boolean(receipt))
+  const currentReceipt = useReceipt && view.activityRevision === receiptRevision ? receipt : undefined
 
   const loadReport = useCallback(async (signal: AbortSignal) => toLostItemView(await lostItemsApi.getById(id, signal)), [id])
   const report = useReadQuery(loadReport, liveAuth && validId)
   const loadMatches = useCallback(async (signal: AbortSignal) => {
-    return toMatchCandidates(useReceipt && receipt ? receipt : await matchesApi.getByReportId(id, signal))
-  }, [id, receipt, useReceipt])
-  const matches = useReadQuery(loadMatches, report.result.status === 'ready')
+    return toMatchCandidates(currentReceipt ?? await matchesApi.getByReportId(id, signal))
+  }, [id, currentReceipt])
+  const matches = useReadQuery(loadMatches, report.result.status === 'ready', undefined, view.activityRevision)
 
   function refreshMatches() {
     setUseReceipt(false)

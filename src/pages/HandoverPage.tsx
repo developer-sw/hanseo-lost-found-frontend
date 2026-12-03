@@ -2,9 +2,11 @@ import { useState, type ReactNode } from 'react'
 import { getMyActivityPath } from '../app/myActivityRoutes'
 import { HandoverPanel } from '../components/HandoverPanel'
 import { Icon } from '../components/Icon'
-import { useHandover } from '../hooks/useHandover'
+import { useHandovers } from '../hooks/useHandover'
+import { useReadQuery } from '../hooks/useReadQuery'
+import { handoverLocationMode, liveAuth } from '../services/config'
+import { readSelectableBuildings } from '../services/handovers'
 import type { HandoverViewState } from '../types/handover'
-import { handoverActionMessages } from '../utils/handoverMessages'
 
 type NoticeStatus = Exclude<HandoverViewState['status'], 'ready'>
 
@@ -49,27 +51,39 @@ export function HandoverPageNotice({ status, onRetry, extraAction }: {
   )
 }
 
+export function LiveHandoverPanel({ handoverId, embedded = false }: { handoverId: string; embedded?: boolean }) {
+  const { session, view } = useHandovers()
+  const entry = view.entries[handoverId]
+  const state = entry?.state
+  const [expanded, setExpanded] = useState(!embedded)
+  const buildingMode = handoverLocationMode === 'building'
+  const catalog = useReadQuery(readSelectableBuildings, buildingMode && expanded && state?.status === 'ready' && state.snapshot.handover.status === 'WAITING')
+  if (state?.status !== 'ready') {
+    if (embedded) return null
+    return <HandoverPageNotice status={state?.status ?? 'loading'} onRetry={() => void session.read(handoverId)} />
+  }
+
+  const panel = <HandoverPanel
+    snapshot={state.snapshot}
+    clockOffsetMs={entry.clockOffsetMs}
+    backHref={getMyActivityPath(state.snapshot.role === 'finder' ? 'found' : 'claims')}
+    embedded={embedded}
+    canMutate={!entry.stale}
+    stale={entry.stale}
+    busy={Boolean(entry.busy)}
+    actionError={entry.message}
+    buildingMode={buildingMode}
+    buildings={catalog.result.status === 'ready' ? catalog.result.data : undefined}
+    catalogFailed={catalog.result.status === 'error'}
+    retryCatalog={catalog.retry}
+    onExpandedChange={setExpanded}
+    onReady={buildingId => session.mutate(handoverId, 'ready', buildingId ? { type: 'building', buildingId } : undefined)}
+    onReset={() => session.mutate(handoverId, 'reset', undefined, state.snapshot.handover.status)}
+    onComplete={() => session.mutate(handoverId, 'complete')}
+  />
+  return embedded ? panel : <main className="site-container inner-page handover-page" id="main-content">{panel}</main>
+}
+
 export function HandoverPage({ handoverId }: { handoverId: string }) {
-  const [expanded, setExpanded] = useState(true)
-  const handover = useHandover(handoverId, undefined, expanded)
-  const { state, refresh } = handover
-
-  if (state.status !== 'ready') return <HandoverPageNotice status={state.status} onRetry={refresh} />
-
-  return (
-    <main className="site-container inner-page handover-page" id="main-content">
-      <HandoverPanel
-        snapshot={state.snapshot}
-        clockOffsetMs={handover.clockOffsetMs}
-        backHref={getMyActivityPath(state.snapshot.role === 'finder' ? 'found' : 'claims', { account: true })}
-        canMutate={handover.canMutate}
-        busy={Boolean(handover.busy)}
-        actionError={handover.actionError ? handoverActionMessages[handover.actionError.status] : undefined}
-        onExpandedChange={setExpanded}
-        onReady={() => handover.setReady()}
-        onReset={handover.resetPlace}
-        onComplete={handover.complete}
-      />
-    </main>
-  )
+  return liveAuth ? <LiveHandoverPanel handoverId={handoverId} /> : <HandoverPageNotice status="unavailable" />
 }

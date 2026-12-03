@@ -7,6 +7,7 @@ import { KoreanDateTime } from '../components/KoreanDateTime'
 import { CATEGORY_LABELS } from '../data/categories'
 import { demoMyActivity } from '../data/demoMyActivity'
 import { useAuth } from '../hooks/useAuth'
+import { useHandovers } from '../hooks/useHandover'
 import { useReadQuery } from '../hooks/useReadQuery'
 import { ApiError } from '../services/apiClient'
 import { liveAuth } from '../services/config'
@@ -204,7 +205,8 @@ export function FoundItemDetailPage({ itemId, params, registered }: {
     if (!liveAuth) return foundItemService.getById(itemId)
     return { status: 'ready', item: await readFoundItems.detail(numericId, signal), source: 'api' }
   }, [itemId, numericId])
-  const { result, retry } = useReadQuery(read, validId)
+  const { view: handovers } = useHandovers()
+  const { result, retry } = useReadQuery(read, validId, undefined, handovers.activityRevision)
   let view: DetailView = { status: 'loading' }
   if (!validId) view = { status: 'invalid-url' }
   else if (result.status === 'ready') view = result.data

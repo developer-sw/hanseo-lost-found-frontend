@@ -7,7 +7,7 @@ import { foundItems } from '../data/foundItems'
 import { useAuth } from '../hooks/useAuth'
 import { liveAuth } from '../services/config'
 import { loginLink } from '../app/authRoutes'
-import { getHandoverPath } from '../app/handoverRoutes'
+import { useHandovers } from '../hooks/useHandover'
 import { Icon } from '../components/Icon'
 import { useReadQuery } from '../hooks/useReadQuery'
 import { catalogApi } from '../services/catalog'
@@ -34,13 +34,13 @@ const readRecent = (signal: AbortSignal) => readFoundItems.list({ size: 3 }, sig
 
 function ApiHomePage() {
   const auth = useAuth()
+  const { activeHref, view } = useHandovers()
   const signedIn = auth.status === 'authenticated'
   const student = signedIn && auth.user.role === 'student'
   const categories = useReadQuery(catalogApi.listCategories)
-  const recent = useReadQuery(readRecent, signedIn, auth)
-  const summary = useReadQuery(myActivityApi.getSummary, student, auth)
-  const active = summary.result.status === 'ready' ? summary.result.data.activeHandoverId : null
-  const handoverHref = active ? getHandoverPath(String(active)) : '/guide#handover'
+  const recent = useReadQuery(readRecent, signedIn, auth, view.activityRevision)
+  const summary = useReadQuery(myActivityApi.getSummary, student, auth, view.activityRevision)
+  const handoverHref = activeHref ?? '/guide#handover'
 
   let recentNotice
   if (!signedIn) {
@@ -68,7 +68,7 @@ function ApiHomePage() {
           <li><a href="/my?tab=found"><Icon name="box" size={20} /><span>습득 신고</span><strong>{summary.result.data.foundItemCount}건</strong></a></li>
           <li><a href="/my?tab=claims"><Icon name="clipboard" size={20} /><span>수령 신청</span><strong>{summary.result.data.claimCount}건</strong></a></li>
         </>}
-        <li><a className="my-activity__guide" href={handoverHref}><Icon name="users" size={20} /><span>{active ? '진행 중인 전달' : '전달 방법 안내'}</span><Icon name="chevron-right" size={16} /></a></li>
+        <li><a className="my-activity__guide" href={handoverHref}><Icon name="users" size={20} /><span>{activeHref ? '진행 중인 전달' : '전달 방법 안내'}</span><Icon name="chevron-right" size={16} /></a></li>
       </ul>
 
     </aside>
