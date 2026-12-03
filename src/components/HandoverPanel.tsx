@@ -17,6 +17,7 @@ interface HandoverPanelProps {
   canMutate: boolean
   busy: boolean
   actionError?: string
+  recoveryNotice?: string
   demo?: boolean
   embedded?: boolean
   stale?: boolean
@@ -143,7 +144,7 @@ function HandoverCompletion({ handover, demo }: { handover: HandoverRecord; demo
 }
 
 export function HandoverPanel({
-  snapshot, clockOffsetMs, backHref, canMutate, busy, actionError, demo = false, buildings, controls,
+  snapshot, clockOffsetMs, backHref, canMutate, busy, actionError, recoveryNotice, demo = false, buildings, controls,
   embedded = false, stale = false, buildingMode = demo, catalogFailed, retryCatalog,
   onReady, onReset, onComplete, onExpandedChange,
 }: HandoverPanelProps) {
@@ -257,6 +258,7 @@ export function HandoverPanel({
         )}
         {isDone && <HandoverCompletion handover={handover} demo={demo} />}
 
+        {recoveryNotice && (!confirmation || isDone) && <p className="handover-panel__note" role="status">{recoveryNotice}</p>}
         {actionError && (!confirmation || isDone) && <p className="handover-panel__issue" role="alert">{actionError}</p>}
         {!canMutate && !isDone && <p className="handover-panel__note">최신 전달 상태를 확인한 뒤 진행할 수 있습니다.</p>}
         {isWaiting && bothAvailable && <p className="handover-panel__note" role="status">두 사람 모두 이동 가능하지만 추천 장소가 아직 정해지지 않았습니다. 다시 추천받으려면 내 이동 가능 상태를 해제한 뒤 현재 위치를 다시 등록해 주세요.</p>}
@@ -304,6 +306,7 @@ export function HandoverPanel({
           waitingReset={intent.waitingReset}
           allowed={canMutate && actions[confirmation] && (confirmation !== 'reset' || intent.waitingReset === isWaiting)}
           error={actionError}
+          notice={recoveryNotice}
           onConfirm={confirmation === 'ready' ? () => onReady() : confirmation === 'reset' ? onReset : onComplete}
           onClose={closeConfirmation}
         />

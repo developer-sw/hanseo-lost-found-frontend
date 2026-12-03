@@ -8,7 +8,8 @@ import { Icon } from './Icon'
 function ActiveHandovers({ detailId }: { detailId?: string }) {
   const { view, session } = useHandovers()
   const ids = view.activeIds.filter(id => id !== detailId)
-  if (!ids.length && view.listStatus !== 'error' && (!view.completedId || view.completedId === detailId)) return null
+  const receipt = view.completedId && view.completedId !== detailId ? view.entries[view.completedId]?.state : undefined
+  if (!ids.length && view.listStatus !== 'error' && receipt?.status !== 'ready') return null
 
   return (
     <aside className="site-container active-handovers" id="active-handovers" aria-label="진행 중인 전달" tabIndex={-1}>
@@ -20,8 +21,8 @@ function ActiveHandovers({ detailId }: { detailId?: string }) {
         진행 중인 전달 목록을 확인하지 못했습니다. <button type="button" onClick={session.refresh}>다시 시도</button>
       </p>}
       {ids.map(id => <LiveHandoverPanel key={id} handoverId={id} embedded />)}
-      {view.completedId && view.completedId !== detailId && <p className="handover-panel__note" role="status">
-        물품 수령이 완료되었습니다. <a id="handover-completion-link" href={getHandoverPath(view.completedId)}>완료 내역 보기</a>
+      {receipt?.status === 'ready' && <p className="handover-panel__note active-handovers__receipt" role="status">
+        <strong>{receipt.snapshot.handover.item.name}</strong> 수령이 완료되었습니다. <a id="handover-completion-link" href={getHandoverPath(receipt.snapshot.handover.handoverId)}>완료 내역 보기</a>
       </p>}
     </aside>
   )

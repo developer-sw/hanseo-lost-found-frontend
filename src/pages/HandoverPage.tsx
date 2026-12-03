@@ -72,6 +72,7 @@ export function LiveHandoverPanel({ handoverId, embedded = false }: { handoverId
     stale={entry.stale}
     busy={Boolean(entry.busy)}
     actionError={entry.message}
+    recoveryNotice={entry.mutationCheck === 'refreshed' ? '서버에서 최신 전달 상태를 다시 확인했습니다.' : undefined}
     buildingMode={buildingMode}
     buildings={catalog.result.status === 'ready' ? catalog.result.data : undefined}
     catalogFailed={catalog.result.status === 'error'}

@@ -22,13 +22,14 @@ const confirmationCopy = {
   },
 } satisfies Record<HandoverAction, { question: string; description: string; confirm: string; pending: string }>
 
-export function HandoverConfirmDialog({ action, demo, busy, allowed, error, waitingReset, onConfirm, onClose }: {
+export function HandoverConfirmDialog({ action, demo, busy, allowed, error, notice, waitingReset, onConfirm, onClose }: {
   action: HandoverAction
   waitingReset?: boolean
   demo: boolean
   busy: boolean
   allowed: boolean
   error?: string
+  notice?: string
   onConfirm: () => Promise<boolean>
   onClose: () => void
 }) {
@@ -113,7 +114,8 @@ export function HandoverConfirmDialog({ action, demo, busy, allowed, error, wait
       <div className="handover-dialog__body">
         <p id={descriptionId}>{description}</p>
         {demo && <p className="handover-panel__note">시연에서는 이 화면의 예시 상태만 갱신됩니다.</p>}
-        {feedback && <p className="handover-panel__issue" role="alert">{feedback}</p>}
+        {notice && <p className="handover-panel__note" role="status">{notice}</p>}
+        {!notice && feedback && <p className="handover-panel__issue" role="alert">{feedback}</p>}
       </div>
       <footer className="handover-dialog__actions">
         <button className="secondary-link" type="button" ref={cancel} aria-disabled={isBusy} onClick={dismiss}>취소</button>

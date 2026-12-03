@@ -11,7 +11,7 @@ interface Entry {
   stale: boolean
   busy: HandoverAction | null
   message?: string
-  uncertain?: boolean
+  mutationCheck?: 'pending' | 'refreshed'
 }
 
 interface Work {
@@ -185,6 +185,7 @@ export class HandoverSession {
 
   private accept(id: string, snapshot: HandoverSnapshot, stale = false) {
     const previous = this.view.entries[id]?.state
+    const recovered = this.view.entries[id]?.mutationCheck === 'pending'
     const done = snapshot.handover.status === 'DONE'
     if (done) this.pendingFinalReads.delete(id)
     const justCompleted = done && previous?.status === 'ready' && previous.snapshot.handover.status !== 'DONE'
@@ -192,7 +193,8 @@ export class HandoverSession {
       state: { status: 'ready', snapshot },
       clockOffsetMs: Date.parse(snapshot.serverNow) - performance.now(),
       stale,
-      ...(this.view.entries[id]?.uncertain && { uncertain: false, message: '요청 응답이 도착하지 않아 서버의 최신 전달 상태를 다시 조회했습니다.' }),
+      mutationCheck: recovered ? 'refreshed' : undefined,
+      ...(recovered && { message: undefined }),
     }, justCompleted ? {
       activeIds: this.view.activeIds.filter(activeId => activeId !== id),
       completedId: id,
@@ -203,7 +205,7 @@ export class HandoverSession {
   private revoke(id: string, failure: HandoverFailure) {
     this.pendingFinalReads.delete(id)
     if (failure.status === 'expired' || failure.status === 'sign-in-required') this.stop()
-    this.entry(id, { ...initialEntry, state: failure, message: undefined }, {
+    this.entry(id, { ...initialEntry, state: failure, message: undefined, mutationCheck: undefined }, {
       activeIds: this.view.activeIds.filter(active => active !== id),
       completedId: this.view.completedId === id ? undefined : this.view.completedId,
     })
@@ -269,7 +271,7 @@ export class HandoverSession {
     work.read = undefined
     const request = new AbortController()
     work.write = request
-    this.entry(id, { busy: action, message: undefined, uncertain: false })
+    this.entry(id, { busy: action, message: undefined, mutationCheck: undefined })
     let reconcile = false
     try {
       let snapshot: HandoverSnapshot
@@ -300,7 +302,7 @@ export class HandoverSession {
         const uncertain = !(error instanceof ApiError) || error.status === undefined || error.status >= 500
           || error.kind === 'invalid-response' || error.kind === 'html-response'
         reconcile = uncertain || failure.status === 'conflict'
-        this.entry(id, { stale: reconcile, uncertain, message: uncertain
+        this.entry(id, { stale: reconcile, mutationCheck: uncertain ? 'pending' : undefined, message: uncertain
           ? '요청 결과를 확인하지 못했습니다. 서버에서 처리 상태를 다시 확인합니다.'
           : handoverErrorMessage(failure) })
       }

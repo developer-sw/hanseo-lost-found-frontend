@@ -288,3 +288,33 @@ test('최초 상세 오류 뒤 늦게 도착한 유효한 목록 스냅샷으로
   await settle()
   assert.equal(session.getSnapshot().entries['41'].stale, false)
 })
+
+test('응답이 유실된 ready의 오류는 GET 복구 즉시 해제하고 다음 정상 조회에서 복구 안내도 정리한다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const reconciliation = deferred()
+  const ready = adapters.toHandoverView({ ...payload, ownerReady: true, ownerReadyUntil: until })
+  let reads = 0
+  const session = new Session(mockService({
+    getById: async () => {
+      reads++
+      if (reads === 1) return waiting()
+      if (reads === 2) return reconciliation.promise
+      return ready
+    },
+    setReady: async () => { throw new ApiError('network-error', 'offline') },
+  }))
+  t.after(session.start('41'))
+  await settle()
+  const entry = () => session.getSnapshot().entries['41']
+  assert.equal(await session.mutate('41', 'ready', { type: 'building', buildingId: '7' }), false)
+  assert.equal(entry().mutationCheck, 'pending')
+  assert.ok(entry().message)
+  reconciliation.resolve(ready)
+  await settle()
+  assert.equal(entry().mutationCheck, 'refreshed')
+  assert.equal(entry().message, undefined)
+  assert.equal(entry().state.snapshot.handover.ownerReady, true)
+  t.mock.timers.tick(5000)
+  await settle()
+  assert.equal(entry().mutationCheck, undefined)
+})

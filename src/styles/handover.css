@@ -629,6 +629,17 @@
   overflow-wrap: anywhere;
 }
 
+.active-handovers__receipt {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.active-handovers__receipt a {
+  display: inline-block;
+  margin-inline-start: 0.25rem;
+  text-decoration: underline;
+}
+
 .handover-panel__summary,
 .handover-panel__walk-times dt {
   font-size: 0.875rem;
