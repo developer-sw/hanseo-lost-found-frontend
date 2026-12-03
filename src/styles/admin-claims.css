@@ -254,6 +254,7 @@
 
 .admin-claims-group__applicants {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
 }
 
 .admin-claim-card {
@@ -261,7 +262,6 @@
   flex-direction: column;
   gap: 0.8rem;
   min-inline-size: 0;
-  block-size: 100%;
   padding: clamp(0.8rem, 1.8vw, 1.1rem);
   border: 1px solid var(--line);
   border-radius: 0.85rem;
@@ -304,10 +304,6 @@
   border: 1px solid #ddebe0;
   border-radius: 0.7rem;
   background: #f6faf6;
-}
-
-.admin-claim-card__evidence {
-  flex: 1;
 }
 
 .admin-claim-card__evidence :is(h4, h5, strong),
@@ -528,4 +524,22 @@
   .admin-claim-confirm__actions > button {
     flex: 1 1 auto;
   }
+}
+
+.admin-claim-confirm__reason {
+  display: grid;
+  gap: .4rem;
+}
+
+.admin-claim-confirm__reason textarea {
+  width: 100%;
+  resize: vertical;
+  padding: .65rem;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+
+.admin-claim-confirm__reason small {
+  text-align: right;
 }

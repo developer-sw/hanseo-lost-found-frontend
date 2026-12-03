@@ -51,7 +51,7 @@ const countFormat = new Intl.NumberFormat('ko-KR')
 
 export function AdminDashboardNotice({ status, onRetry, resource = 'summary' }: {
   status: NoticeStatus
-  onRetry: () => void
+  onRetry?: () => void
   resource?: 'summary' | 'items' | 'access'
 }) {
   const { title, description, icon } = notices[status]

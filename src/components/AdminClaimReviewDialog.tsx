@@ -7,7 +7,7 @@ interface AdminClaimReviewDialogProps {
   claim: AdminClaim
   otherPendingCount: number
   demo: boolean
-  onConfirm: () => Promise<void>
+  onConfirm: (reason?: string) => Promise<void>
   onClose: () => void
 }
 
@@ -20,6 +20,7 @@ export function AdminClaimReviewDialog({
   const cancel = useRef<HTMLButtonElement>(null)
   const submitting = useRef(false)
   const [busy, setBusy] = useState(false)
+  const [reason, setReason] = useState('')
   const isApproval = action === 'approve'
   const proof = Array.from(claim.ownershipProof.trim())
   const proofSummary = proof.length > 180 ? `${proof.slice(0, 180).join('')}…` : proof.join('')
@@ -39,11 +40,11 @@ export function AdminClaimReviewDialog({
   }
 
   async function confirm() {
-    if (submitting.current) return
+    if (submitting.current || reason.length > 255) return
     submitting.current = true
     setBusy(true)
     try {
-      await onConfirm()
+      await onConfirm(reason)
     } finally {
       closeDialog()
     }
@@ -80,9 +81,14 @@ export function AdminClaimReviewDialog({
             <p>{proofSummary}</p>
           </div>
         )}
+        {!demo && !isApproval && <label className="admin-claim-confirm__reason">
+          거절 사유 (선택)
+          <textarea rows={3} value={reason} maxLength={255} disabled={busy} onChange={event => setReason(event.target.value)} />
+          <small>{reason.length} / 255자</small>
+        </label>}
         <p className="admin-claim-confirm__notice" id={descriptionId}>
           {isApproval
-            ? '선택한 신청자를 최종 주인으로 확정하면 나머지 대기 신청은 자동으로 거절되고, 습득물은 수령대기 상태로 변경됩니다.'
+            ? '선택한 신청자를 최종 주인으로 확정하면 나머지 대기 신청은 자동으로 거절되고, 습득물은 수령대기 상태로 변경됩니다. 이후 두 학생이 직접 전달합니다.'
             : '거절된 신청 기록은 보관되며, 해당 신청자는 같은 습득물에 다시 신청할 수 없습니다.'}
         </p>
       </div>

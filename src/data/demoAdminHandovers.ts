@@ -61,7 +61,7 @@ function getDemoRecords(missingBuilding: boolean): AdminHandover[] {
       item: {
         id: 'demo-a4-place-set-earbuds',
         name: '무선 이어폰 세트',
-        category: earbuds.item.category,
+        categoryName: earbuds.item.categoryName,
         building: earbuds.item.building,
         locationDetail: earbuds.item.locationDetail,
         foundAt: earbuds.item.foundAt,

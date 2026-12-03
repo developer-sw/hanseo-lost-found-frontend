@@ -1,5 +1,5 @@
 import type { AdminDashboardSummaryResult } from './adminDashboard'
-import type { AdminFoundItem } from './adminItems'
+import type { AdminItemSummary } from './adminItems'
 import type { ClaimRequestStatus } from './claimRequest'
 
 export interface AdminClaim {
@@ -8,11 +8,13 @@ export interface AdminClaim {
   requestedAt: string
   status: ClaimRequestStatus
   ownershipProof: string
+  linkedLostItem?: { id: string; name: string; lostAt: string; building: string } | null
+  processedAt?: string | null
   linkedLostItemId: string | null
 }
 
 export interface AdminClaimGroup {
-  item: AdminFoundItem
+  item: AdminItemSummary
   claims: readonly AdminClaim[]
   handoverId?: string
 }

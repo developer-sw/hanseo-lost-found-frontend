@@ -12,6 +12,7 @@ interface AdminHandoversPageProps {
   getFilterHref: (filter: AdminHandoverFilter) => string
   loadDetail: (id: string) => Promise<AdminHandoverDetailResult>
   onRefresh: () => void
+  dateControl?: ReactNode
   demoControl?: ReactNode
 }
 
@@ -31,7 +32,7 @@ const filters = [
 
 const numberFormat = new Intl.NumberFormat('ko-KR')
 
-export function AdminHandoversPage({ state, filter, getFilterHref, loadDetail, onRefresh, demoControl }: AdminHandoversPageProps) {
+export function AdminHandoversPage({ state, filter, getFilterHref, loadDetail, onRefresh, dateControl, demoControl }: AdminHandoversPageProps) {
   const [selection, setSelection] = useState<string | null>()
   const trigger = useRef<HTMLButtonElement>(null)
   const listHeading = useRef<HTMLHeadingElement>(null)
@@ -67,6 +68,7 @@ export function AdminHandoversPage({ state, filter, getFilterHref, loadDetail, o
         <span>관리자는 진행 상황을 조회합니다. 전달은 두 학생이 직접 진행하며, 주인으로 확정된 학생이 수령을 확인합니다.</span>
       </p>
       {demoControl}
+      {dateControl}
 
       {ready && (
         <section className="admin-handovers__summary" aria-labelledby="admin-handover-summary-title">

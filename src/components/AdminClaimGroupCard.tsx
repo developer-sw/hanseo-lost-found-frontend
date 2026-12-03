@@ -1,8 +1,7 @@
 import { useId, useState, type MouseEvent } from 'react'
 import { ADMIN_ITEM_STATUSES } from '../data/adminItemStatuses'
-import { CATEGORY_LABELS } from '../data/categories'
 import type { AdminClaim, AdminClaimGroup, AdminClaimReviewAction } from '../types/adminClaims'
-import type { AdminFoundItem } from '../types/adminItems'
+import type { AdminItemSummary } from '../types/adminItems'
 import { canReviewAdminClaim, hasConfirmedAdminClaim } from '../utils/adminClaimReview'
 import { AdminClaimStatusBadge } from './AdminClaimStatusBadge'
 import { Icon } from './Icon'
@@ -15,7 +14,7 @@ interface AdminClaimGroupCardProps {
   onReview: (event: MouseEvent<HTMLButtonElement>, action: AdminClaimReviewAction, group: AdminClaimGroup, claim: AdminClaim) => void
 }
 
-function ItemPhoto({ item }: { item: AdminFoundItem }) {
+function ItemPhoto({ item }: { item: AdminItemSummary }) {
   const [failedImage, setFailedImage] = useState('')
 
   return item.image && item.image !== failedImage
@@ -40,7 +39,7 @@ export function AdminClaimGroupCard({ group, initiallyExpanded, handoversHref, o
         <div className="admin-claims-group__identity">
           <h3 id={headingId}>{item.name}</h3>
           <div className="admin-claims-group__tags">
-            <span>{CATEGORY_LABELS[item.category]}</span>
+            <span>{item.categoryName}</span>
             {itemStatus && (
               <span className="admin-claims-group__status" data-status={item.status}>
                 <Icon name={itemStatus.icon} size={15} />
@@ -101,7 +100,10 @@ export function AdminClaimGroupCard({ group, initiallyExpanded, handoversHref, o
                       </div>
                       <dl className="admin-claim-card__facts">
                         <div><dt>신청 일시</dt><dd><KoreanDateTime value={claim.requestedAt} /></dd></div>
-                        <div><dt>분실 신고</dt><dd>{claim.linkedLostItemId ? '연결됨' : '연결 없음'}</dd></div>
+                        <div><dt>분실 신고</dt><dd>{claim.linkedLostItem
+                          ? <>{claim.linkedLostItem.name} (#{claim.linkedLostItem.id}) · {claim.linkedLostItem.building} · <KoreanDateTime value={claim.linkedLostItem.lostAt} /></>
+                          : claim.linkedLostItemId ? '연결됨' : '연결된 분실 신고 없음'}</dd></div>
+                        {claim.processedAt && <div><dt>처리 일시</dt><dd><KoreanDateTime value={claim.processedAt} /></dd></div>}
                       </dl>
                       <div className="admin-claim-card__evidence">
                         <h5>소유 증빙</h5>

@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { CATEGORY_LABELS } from '../data/categories'
 import type { AdminHandover, AdminHandoverDetailResult } from '../types/adminHandovers'
 import { AdminHandoverBadge, AdminHandoverItemStatus, AdminHandoverOwner, AdminHandoverPhoto, AdminHandoverPlace, AdminHandoverReceipt } from './AdminHandoverCard'
 import { AdminHandoverNotice } from './AdminHandoverNotice'
@@ -42,7 +41,9 @@ function AdminHandoverReadiness({ handover }: { handover: AdminHandover }) {
       <h3>이동 가능 여부</h3>
       <dl className="admin-handover-detail__facts">
         {finderUntil !== undefined && <div><dt>습득자</dt><dd>{finderUntil > now ? '이동 가능' : '대기 중'}</dd></div>}
+        {handover.finderReadyUntil && <div><dt>습득자 유효 기한</dt><dd><KoreanDateTime value={handover.finderReadyUntil} /></dd></div>}
         {ownerUntil !== undefined && <div><dt>확정된 주인</dt><dd>{ownerUntil > now ? '이동 가능' : '대기 중'}</dd></div>}
+        {handover.ownerReadyUntil && <div><dt>주인 유효 기한</dt><dd><KoreanDateTime value={handover.ownerReadyUntil} /></dd></div>}
       </dl>
     </section>
   )
@@ -64,13 +65,13 @@ function AdminHandoverDetail({ handover }: { handover: AdminHandover }) {
         <div>
           <h3>{item.name}</h3>
           <p className="admin-handover-card__tags">
-            <span>{CATEGORY_LABELS[item.category]}</span>
+            {item.categoryName && <span>{item.categoryName}</span>}
             <AdminHandoverItemStatus status={item.status} />
           </p>
           <dl className="admin-handover-detail__facts">
-            <div><dt>습득 건물</dt><dd>{item.building}</dd></div>
+            {item.building && <div><dt>습득 건물</dt><dd>{item.building}</dd></div>}
             {item.locationDetail && <div><dt>세부 위치</dt><dd>{item.locationDetail}</dd></div>}
-            <div><dt>습득 일시</dt><dd><KoreanDateTime value={item.foundAt} /></dd></div>
+            {item.foundAt && <div><dt>습득 일시</dt><dd><KoreanDateTime value={item.foundAt} /></dd></div>}
           </dl>
         </div>
       </section>
@@ -84,7 +85,7 @@ function AdminHandoverDetail({ handover }: { handover: AdminHandover }) {
       <div className="admin-handover-dialog__sections">
         <section className="admin-handover-detail__section" aria-label="주인 확정 정보">
           <h3>주인 확정 정보</h3>
-          <dl className="admin-handover-detail__facts"><AdminHandoverOwner claim={claim} /></dl>
+          <dl className="admin-handover-detail__facts"><AdminHandoverOwner claim={claim} finderName={handover.finderName} /></dl>
         </section>
         <section className="admin-handover-detail__section" aria-label="전달 장소">
           <h3>전달 장소</h3>
@@ -103,7 +104,7 @@ function AdminHandoverDetail({ handover }: { handover: AdminHandover }) {
 
 export function AdminHandoverDetailDialog({ handoverId, loadDetail, onClose }: {
   handoverId: string
-  loadDetail: (id: string) => Promise<AdminHandoverDetailResult>
+  loadDetail: (id: string, signal?: AbortSignal) => Promise<AdminHandoverDetailResult>
   onClose: () => void
 }) {
   const headingId = useId()
@@ -119,19 +120,19 @@ export function AdminHandoverDetailDialog({ handoverId, loadDetail, onClose }: {
   }, [])
 
   useEffect(() => {
-    let active = true
+    const request = new AbortController()
 
     async function load() {
       try {
-        const response = await loadDetail(handoverId)
-        if (active) setDetail(response.status === 'ready' && response.handover.handoverId !== handoverId ? { status: 'not-found' } : response)
+        const response = await loadDetail(handoverId, request.signal)
+        if (!request.signal.aborted) setDetail(response.status === 'ready' && response.handover.handoverId !== handoverId ? { status: 'not-found' } : response)
       } catch {
-        if (active) setDetail({ status: 'error' })
+        if (!request.signal.aborted) setDetail({ status: 'error' })
       }
     }
 
     void load()
-    return () => { active = false }
+    return () => request.abort()
   }, [handoverId, loadDetail, attempt])
 
   function closeDialog() {

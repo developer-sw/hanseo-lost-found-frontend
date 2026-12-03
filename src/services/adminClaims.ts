@@ -7,19 +7,39 @@ import type {
   AdminClaimsResult,
 } from '../types/adminClaims'
 import { apiRequest } from './apiClient'
+import { adminReadFailure, adminResourceId, adminReviewFailure } from './adminErrors'
+import { toAdminClaimApproval, toAdminClaimGroup, toAdminClaimRejection } from '../utils/adminApiAdapters'
 
 export const adminClaimsService = {
-  async list(_query: AdminClaimsQuery): Promise<AdminClaimsResult> {
-    return { status: 'unavailable' }
+  async list({ foundItemId, claimStatus }: AdminClaimsQuery, signal?: AbortSignal): Promise<AdminClaimsResult> {
+    try {
+      const rows = foundItemId !== undefined
+        ? [await adminClaimsApi.getByFoundItemId(adminResourceId(foundItemId), signal)]
+        : await adminClaimsApi.list({ claimStatus }, signal)
+      return { status: 'ready', groups: rows.map(toAdminClaimGroup) }
+    } catch (error) {
+      return adminReadFailure(error)
+    }
   },
 
-  // One server request will confirm the owner and apply all linked status changes atomically.
-  async approve(_claimId: string): Promise<AdminClaimApprovalResult> {
-    return { status: 'unavailable' }
+  async approve(id: string): Promise<AdminClaimApprovalResult> {
+    try {
+      const claimId = adminResourceId(id)
+      return toAdminClaimApproval(await adminClaimsApi.approve(claimId), claimId)
+    } catch (error) {
+      return adminReviewFailure(error)
+    }
   },
 
-  async reject(_claimId: string): Promise<AdminClaimRejectionResult> {
-    return { status: 'unavailable' }
+  async reject(id: string, reason = ''): Promise<AdminClaimRejectionResult> {
+    if (reason.length > 255) throw new RangeError('거절 사유는 255자까지 입력할 수 있습니다.')
+    try {
+      const claimId = adminResourceId(id)
+      const body = reason.trim() ? { reason: reason.trim() } : {}
+      return toAdminClaimRejection(await adminClaimsApi.reject(claimId, body), claimId)
+    } catch (error) {
+      return adminReviewFailure(error)
+    }
   },
 }
 

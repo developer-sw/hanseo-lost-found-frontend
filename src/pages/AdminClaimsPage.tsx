@@ -31,7 +31,7 @@ interface AdminClaimsPageProps {
   demo?: boolean
   demoControl?: ReactNode
   onRetry: () => void
-  onReview: (action: AdminClaimReviewAction, groupId: string, claimId: string) => Promise<AdminClaimReviewResult>
+  onReview: (action: AdminClaimReviewAction, groupId: string, claimId: string, reason?: string) => Promise<AdminClaimReviewResult>
   getHandoversHref: (group: AdminClaimGroup, result?: Extract<ReviewSuccess, { status: 'approved' }>) => string
   getItemsHref: () => string
   getClaimsHref: () => string
@@ -97,7 +97,7 @@ function ClaimReviewPreview({ outcome, demo, handoversHref }: {
   return (
     <section className="admin-claims-preview" aria-labelledby="admin-claims-preview-title">
       <div className="admin-claims-preview__header">
-        <h2 id="admin-claims-preview-title">{demo ? '데모 처리 예상 결과' : '수령 신청 처리 결과'}</h2>
+        <h2 id="admin-claims-preview-title">{demo ? '데모 처리 예상 결과' : '수령 신청 처리 완료'}</h2>
         <p>{group.item.name} · {claim.applicant.name}</p>
         {demo && <p>예시 목록에만 반영되며, 새로고침하면 초기 상태로 돌아갑니다.</p>}
       </div>
@@ -107,7 +107,7 @@ function ClaimReviewPreview({ outcome, demo, handoversHref }: {
         {result.status === 'approved' && (
           <>
             <div><dt>나머지 대기 신청</dt><dd>{result.rejectedClaimIds.length}건 거절</dd></div>
-            <div><dt>전달 진행</dt><dd>대기{demo ? ' 생성 예정' : ''} ({result.handover.status})</dd></div>
+            <div><dt>전달 진행</dt><dd>대기{demo ? ' 생성 예정' : ' 생성 완료'} ({result.handover.status})</dd></div>
             {result.closedLostItemId && <div><dt>연결된 분실 신고</dt><dd>{demo ? '종료 예정' : '종료'}</dd></div>}
           </>
         )}
@@ -158,7 +158,7 @@ export function AdminClaimsPage({
     })
   }
 
-  async function submitReview() {
+  async function submitReview(reason?: string) {
     if (!target) return
     const latestGroup = groups.find(({ item }) => item.id === target.group.item.id)
     const latestClaim = latestGroup?.claims.find(({ id }) => id === target.claim.id)
@@ -174,7 +174,7 @@ export function AdminClaimsPage({
         return
       }
 
-      const result = await onReview(target.action, latestGroup.item.id, latestClaim.id)
+      const result = await onReview(target.action, latestGroup.item.id, latestClaim.id, reason)
       if (result.status === 'approved' || result.status === 'rejected') {
         setOutcome({ group: latestGroup, claim: latestClaim, result })
       } else {

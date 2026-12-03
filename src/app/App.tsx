@@ -6,6 +6,7 @@ import { LoginForm } from '../components/LoginForm'
 import { MobileBottomNavigation } from '../components/MobileBottomNavigation'
 import { SignupForm } from '../components/SignupForm'
 import { AdminPage } from '../pages/AdminPage'
+import { AdminDashboardNotice } from '../pages/AdminDashboardPage'
 import { AuthPage } from '../pages/AuthPage'
 import { FoundItemDetailPage } from '../pages/FoundItemDetailPage'
 import { FoundItemsPage } from '../pages/FoundItemsPage'
@@ -145,11 +146,20 @@ export function App() {
   }
 
   const adminSection = getAdminSection(pathname)
-  if (!liveAuth && adminSection) return <AdminPage section={adminSection} params={params} />
+  if (!liveAuth && adminSection) return <>
+    <a className="skip-link" href="#main-content">본문으로 바로 이동</a>
+    <Header pathname={pathname} search={search} />
+    <main className="site-container inner-page" id="main-content">
+      <h1>관리자 페이지</h1>
+      <AdminDashboardNotice status="sign-in-required" resource="access" />
+    </main>
+  </>
+  if (liveAuth && adminSection && auth.status === 'authenticated' && auth.user.role === 'admin') {
+    return <AdminPage key={auth.user.adminId} accountName={auth.user.name} section={adminSection} params={params} />
+  }
 
   const handoverDemo = HandoverDemoPage && pathname === HANDOVER_DEMO_PATH
   const guarded = liveAuth && !handoverDemo ? sessionPage(pathname, params, auth) : undefined
-  if (liveAuth && adminSection && auth.status === 'authenticated' && auth.user.role === 'admin') return guarded
 
   const showStatus = liveAuth && !guarded && !handoverDemo
   // Discard page-local data and open dialogs when the verified account changes.

@@ -3,7 +3,6 @@ import { AdminItemDetailDialog } from '../components/AdminItemDetailDialog'
 import { Icon } from '../components/Icon'
 import { KoreanDateTime } from '../components/KoreanDateTime'
 import { ADMIN_ITEM_STATUSES } from '../data/adminItemStatuses'
-import { CATEGORY_LABELS } from '../data/categories'
 import type { AdminFoundItem, AdminItemDetailResult, AdminItemsResult, AdminItemStatusFilter } from '../types/adminItems'
 import { AdminDashboardNotice } from './AdminDashboardPage'
 import '../styles/admin-items.css'
@@ -12,6 +11,7 @@ interface AdminItemsPageProps {
   state: AdminItemsResult | { status: 'loading' }
   filter: AdminItemStatusFilter
   getFilterHref: (filter: AdminItemStatusFilter) => string
+  getPageHref?: (page: number) => string
   getAction: (item: AdminFoundItem) => { href: string; label: string } | undefined
   loadDetail: (id: string) => Promise<AdminItemDetailResult>
   onRetry: () => void
@@ -37,10 +37,12 @@ function AdminItemThumbnail({ item }: { item: AdminFoundItem }) {
     : <span className="admin-items-table__photo admin-items-table__photo--empty" role="img" aria-label="대표 사진 없음"><Icon name="box" size={24} /></span>
 }
 
-export function AdminItemsPage({ state, filter, getFilterHref, getAction, loadDetail, onRetry, demoControl }: AdminItemsPageProps) {
+export function AdminItemsPage({ state, filter, getFilterHref, getPageHref, getAction, loadDetail, onRetry, demoControl }: AdminItemsPageProps) {
   const [selectedId, setSelectedId] = useState<string>()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const readyState = state.status === 'ready' ? state : undefined
+  const pagination = readyState?.pagination
+  const lastPage = pagination ? Math.max(0, Math.ceil(pagination.totalCount / pagination.size) - 1) : 0
 
   function closeDetail() {
     setSelectedId(undefined)
@@ -55,7 +57,7 @@ export function AdminItemsPage({ state, filter, getFilterHref, getAction, loadDe
           <h1>습득물 관리</h1>
           <p>교내에 등록된 습득물을 조회하고 처리 상태를 확인하세요.</p>
         </div>
-        {readyState && <p className="admin-dashboard__total" role="status">조회 결과 <strong>{countFormat.format(readyState.items.length)}건</strong></p>}
+        {readyState && <p className="admin-dashboard__total" role="status">조회 결과 <strong>{countFormat.format(readyState.pagination?.totalCount ?? readyState.items.length)}건</strong></p>}
       </header>
 
       {demoControl}
@@ -82,7 +84,7 @@ export function AdminItemsPage({ state, filter, getFilterHref, getAction, loadDe
       ) : state.items.length === 0 ? (
         <div className="admin-items__empty" role="status">
           <span className="admin-items__empty-icon"><Icon name="box" size={24} /></span>
-          <p>{filter === 'all' ? '등록된 습득물이 없습니다.' : '해당 상태의 습득물이 없습니다.'}</p>
+          <p>{state.pagination?.page ? '이 페이지에 습득물이 없습니다.' : filter === 'all' ? '등록된 습득물이 없습니다.' : '해당 상태의 습득물이 없습니다.'}</p>
         </div>
       ) : (
         <table className="admin-items-table" role="table" aria-label="관리자 습득물 목록">
@@ -106,7 +108,8 @@ export function AdminItemsPage({ state, filter, getFilterHref, getAction, loadDe
                       <AdminItemThumbnail item={item} />
                       <div>
                         <strong>{item.name}</strong>
-                        <p>{CATEGORY_LABELS[item.category]}</p>
+                        <p>{item.categoryName}</p>
+                        {item.claimCount !== undefined && <p>전체 신청 {item.claimCount}건</p>}
                       </div>
                     </div>
                   </th>
@@ -148,6 +151,14 @@ export function AdminItemsPage({ state, filter, getFilterHref, getAction, loadDe
             })}
           </tbody>
         </table>
+      )}
+
+      {pagination && getPageHref && (pagination.page > 0 || lastPage > 0) && (
+        <nav className="page-actions" aria-label="습득물 목록 페이지">
+          {pagination.page > 0 && <a className="secondary-link" href={getPageHref(Math.min(pagination.page - 1, lastPage))}>이전</a>}
+          <span aria-current="page">{pagination.page + 1}페이지</span>
+          {pagination.page < lastPage && <a className="secondary-link" href={getPageHref(pagination.page + 1)}>다음</a>}
+        </nav>
       )}
 
       {selectedId && (

@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { ADMIN_ITEM_STATUSES } from '../data/adminItemStatuses'
-import { CATEGORY_LABELS } from '../data/categories'
 import type { AdminFoundItem, AdminFoundItemDetail, AdminItemDetailResult } from '../types/adminItems'
 import { Icon } from './Icon'
 import { KoreanDateTime } from './KoreanDateTime'
@@ -8,7 +7,7 @@ import '../styles/admin-item-detail.css'
 
 interface AdminItemDetailDialogProps {
   itemId: string
-  loadDetail: (id: string) => Promise<AdminItemDetailResult>
+  loadDetail: (id: string, signal?: AbortSignal) => Promise<AdminItemDetailResult>
   getAction?: (item: AdminFoundItem) => { href: string; label: string } | undefined
   onClose: () => void
 }
@@ -44,7 +43,7 @@ function AdminItemDetail({ item }: { item: AdminFoundItemDetail }) {
       </div>
 
       <div className="admin-item-detail__information">
-        <span className="admin-item-detail__category">{CATEGORY_LABELS[item.category]}</span>
+        <span className="admin-item-detail__category">{item.categoryName}</span>
         <h3>{item.name}</h3>
         {status && (
           <span className="admin-item-detail__status" data-status={item.status}>
@@ -57,6 +56,8 @@ function AdminItemDetail({ item }: { item: AdminFoundItemDetail }) {
           <div><dt>습득 건물</dt><dd>{item.building}</dd></div>
           {item.locationDetail && <div><dt>세부 위치</dt><dd>{item.locationDetail}</dd></div>}
           <div><dt>습득 일시</dt><dd><KoreanDateTime value={item.foundAt} /></dd></div>
+          {item.finder && <div><dt>습득자</dt><dd>{item.finder.name} · {item.finder.studentId}</dd></div>}
+          {item.claimCount !== undefined && <div><dt>전체 신청 이력</dt><dd>{item.claimCount}건</dd></div>}
           <div><dt>등록일</dt><dd><KoreanDateTime value={item.registeredAt} /></dd></div>
         </dl>
 
@@ -86,19 +87,19 @@ export function AdminItemDetailDialog({ itemId, loadDetail, getAction, onClose }
   }, [])
 
   useEffect(() => {
-    let active = true
+    const request = new AbortController()
 
     async function load() {
       try {
-        const itemDetail = await loadDetail(itemId)
-        if (active) setResult({ itemId, detail: itemDetail })
+        const itemDetail = await loadDetail(itemId, request.signal)
+        if (!request.signal.aborted) setResult({ itemId, detail: itemDetail })
       } catch {
-        if (active) setResult({ itemId, detail: { status: 'error' } })
+        if (!request.signal.aborted) setResult({ itemId, detail: { status: 'error' } })
       }
     }
 
     void load()
-    return () => { active = false }
+    return () => request.abort()
   }, [itemId, loadDetail, attempt])
 
   function closeDialog() {

@@ -1,6 +1,5 @@
 import { useId, useState, type MouseEvent } from 'react'
 import { ADMIN_ITEM_STATUSES } from '../data/adminItemStatuses'
-import { CATEGORY_LABELS } from '../data/categories'
 import type { AdminHandover, HandoverStatus } from '../types/adminHandovers'
 import type { AdminFoundItem } from '../types/adminItems'
 import { AdminClaimStatusBadge } from './AdminClaimStatusBadge'
@@ -23,7 +22,7 @@ export function AdminHandoverBadge({ status }: { status: HandoverStatus }) {
   )
 }
 
-export function AdminHandoverPhoto({ item, detail = false }: { item: AdminFoundItem; detail?: boolean }) {
+export function AdminHandoverPhoto({ item, detail = false }: { item: AdminHandover['item']; detail?: boolean }) {
   const [failedImage, setFailedImage] = useState('')
   const image = item.image?.trim()
 
@@ -49,9 +48,10 @@ export function AdminHandoverItemStatus({ status }: { status: AdminFoundItem['st
   )
 }
 
-export function AdminHandoverOwner({ claim }: { claim: AdminHandover['claim'] }) {
+export function AdminHandoverOwner({ claim, finderName }: { claim: AdminHandover['claim']; finderName?: string }) {
   return (
     <>
+      {finderName && <div><dt>습득자</dt><dd>{finderName}</dd></div>}
       <div><dt>확정된 신청자</dt><dd>{claim.applicantName}</dd></div>
       <div><dt>승인 신청 상태</dt><dd><AdminClaimStatusBadge status={claim.status} /></dd></div>
       <div><dt>신청 ID</dt><dd>{claim.id}</dd></div>
@@ -68,9 +68,9 @@ export function AdminHandoverPlace({ handover }: { handover: AdminHandover }) {
     <>
       <div>
         <dt>추천 건물</dt>
-        <dd>{waiting ? '아직 전달 장소가 정해지지 않았습니다.' : buildingName?.trim() || '추천 건물 정보를 확인할 수 없습니다.'}</dd>
+        <dd>{waiting ? '아직 전달 장소가 정해지지 않았습니다.' : buildingName?.trim() || (status === 'DONE' && !placeSetAt ? '장소 확정 기록 없음' : '추천 건물 정보를 확인할 수 없습니다.')}</dd>
       </div>
-      {!waiting && <div><dt>장소 확정 일시</dt><dd>{placeSetAt ? <KoreanDateTime value={placeSetAt} /> : '일시 정보 없음'}</dd></div>}
+      {!waiting && (placeSetAt || status === 'PLACE_SET') && <div><dt>장소 확정 일시</dt><dd>{placeSetAt ? <KoreanDateTime value={placeSetAt} /> : '일시 정보 없음'}</dd></div>}
     </>
   )
 }
@@ -102,17 +102,17 @@ export function AdminHandoverCard({ handover, onDetail }: {
         <div className="admin-handover-card__info">
           <h3 id={titleId}>{item.name}</h3>
           <p className="admin-handover-card__tags">
-            <span>{CATEGORY_LABELS[item.category]}</span>
+            {item.categoryName && <span>{item.categoryName}</span>}
             <AdminHandoverItemStatus status={item.status} />
           </p>
           {source && <span className="admin-handover-card__source">{source === 'preview' ? 'A3 확정 예상 결과' : 'A4 장소 확정 예시'}</span>}
           <dl className="admin-handover-card__facts">
-            <div><dt>습득 건물</dt><dd>{item.building}</dd></div>
-            <div><dt>습득 일시</dt><dd><KoreanDateTime value={item.foundAt} /></dd></div>
+            {item.building && <div><dt>습득 건물</dt><dd>{item.building}</dd></div>}
+            {item.foundAt && <div><dt>습득 일시</dt><dd><KoreanDateTime value={item.foundAt} /></dd></div>}
           </dl>
         </div>
       </div>
-      <dl className="admin-handover-card__owner"><AdminHandoverOwner claim={claim} /></dl>
+      <dl className="admin-handover-card__owner"><AdminHandoverOwner claim={claim} finderName={handover.finderName} /></dl>
       <dl className="admin-handover-card__progress">
         <div><dt>전달 상태</dt><dd><AdminHandoverBadge status={status} /></dd></div>
         <AdminHandoverPlace handover={handover} />

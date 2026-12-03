@@ -1,3 +1,4 @@
+import { CATEGORY_LABELS } from './categories'
 import type { AdminFoundItem, AdminItemDetailResult, AdminItemsResult, AdminItemStatusFilter } from '../types/adminItems'
 import type { FoundItemDetail } from '../types/foundItem'
 import { summarizeFoundItems } from './demoAdminDashboard'
@@ -5,7 +6,7 @@ import { demoFoundItemDetails } from './foundItems'
 
 function toAdminFoundItem(item: FoundItemDetail): AdminFoundItem {
   const { id, name, category, building, locationDetail, foundAt, registeredAt, image, status } = item
-  return { id, name, category, building, locationDetail, foundAt, registeredAt, image, status }
+  return { id, name, categoryName: CATEGORY_LABELS[category], building, locationDetail, foundAt, registeredAt, image, status }
 }
 
 export function getDemoAdminItems(

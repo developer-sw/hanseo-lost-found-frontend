@@ -33,15 +33,19 @@ export function getAdminHandoversQuery(params: URLSearchParams): AdminHandoversQ
   const filter = status === 'all' || status === 'WAITING' || status === 'PLACE_SET' || status === 'DONE' ? status : 'ongoing'
   return {
     filter,
+    from: params.get('from') || undefined,
+    to: params.get('to') || undefined,
     foundItemId: params.get('foundItemId') ?? undefined,
     handoverId: params.get('handoverId') ?? undefined,
   }
 }
 
-export function getAdminHandoversPath(filter: AdminHandoverFilter, base = ADMIN_ROOT, scenario?: string) {
+export function getAdminHandoversPath(filter: AdminHandoverFilter, base = ADMIN_ROOT, scenario?: string, dates?: Pick<AdminHandoversQuery, 'from' | 'to'>) {
   const params = new URLSearchParams()
   if (filter !== 'ongoing') params.set('status', filter)
   if (scenario) params.set('scenario', scenario)
+  if (dates?.from) params.set('from', dates.from)
+  if (dates?.to) params.set('to', dates.to)
   return getAdminPath('handovers', base, params)
 }
 
@@ -54,9 +58,16 @@ export function getAdminItemStatusFilter(value: string | null): AdminItemStatusF
   return ADMIN_ITEM_STATUSES.find(({ status }) => status === value)?.status ?? 'all'
 }
 
-export function getAdminItemsPath(filter: AdminItemStatusFilter, base = ADMIN_ROOT, scenario?: string) {
+export function getAdminItemsPage(params: URLSearchParams) {
+  const raw = params.get('page') ?? ''
+  const page = Number(raw)
+  return /^\d+$/.test(raw) && page <= 2147483647 ? page : 0
+}
+
+export function getAdminItemsPath(filter: AdminItemStatusFilter, base = ADMIN_ROOT, scenario?: string, page = 0) {
   const params = new URLSearchParams()
   if (filter !== 'all') params.set('status', filter)
+  if (page > 0) params.set('page', String(page))
   if (scenario) params.set('scenario', scenario)
   return getAdminPath('items', base, params)
 }
@@ -70,7 +81,9 @@ export function getAdminItemAction(item: AdminFoundItem, base = ADMIN_ROOT) {
   const section = getAdminItemWorkSection(item.status)
   if (!section) return undefined
 
-  const params = new URLSearchParams({ foundItemId: item.id, status: item.status })
+  const params = new URLSearchParams({ foundItemId: item.id })
+  if (base !== ADMIN_ROOT) params.set('status', item.status)
+  else if (section === 'handovers') params.set('status', 'all')
   return {
     href: getAdminPath(section, base, params),
     label: section === 'claims' ? '신청 검토하기' : '전달 현황 보기',

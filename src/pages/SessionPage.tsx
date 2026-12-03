@@ -1,10 +1,8 @@
-import { ADMIN_SECTIONS, getAdminSection } from '../app/adminRoutes'
 import { loginLink, protectedAudience } from '../app/authRoutes'
 import { getMatchReportId } from '../app/matchRoutes'
 import { LogoutButton } from '../components/LogoutButton'
 import { restoreSession } from '../services/session'
 import type { AuthState } from '../types/auth'
-import { AdminWorkspace } from './AdminPage'
 import { PendingPage } from './PendingPage'
 
 const titles: Record<string, string> = {
@@ -45,15 +43,6 @@ export function sessionPage(path: string, params: URLSearchParams, auth: AuthSta
         <LogoutButton />
       </div>
     </PendingPage>
-  }
-  const section = getAdminSection(path)
-  if (section) {
-    return <AdminWorkspace section={section} accountName={user.name}>
-      <section className="page-panel">
-        <h1>{ADMIN_SECTIONS.find(entry => entry.id === section)?.label}</h1>
-        <p>관리자 업무 데이터 연동을 준비하고 있습니다.</p>
-      </section>
-    </AdminWorkspace>
   }
   if (path === '/my' || path === '/report' || path === '/report/lost' || path === '/report/found' || getMatchReportId(path) || audience === 'both') return
   const title = titles[path] ?? (path.startsWith('/found/') ? '습득물 상세' : path.startsWith('/handover/') ? '전달 진행' : '자동 매칭 결과')

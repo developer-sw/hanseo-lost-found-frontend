@@ -15,6 +15,7 @@ import type { AdminClaimApprovalResult, AdminClaimRejectionResult } from '../typ
 import type { AdminHandoverFilter } from '../types/adminHandovers'
 import type { AdminItemStatusFilter } from '../types/adminItems'
 import type { ApiPage } from '../types/api'
+import { toApiDateTime } from './apiDateTime'
 import { toFoundItemCard } from './studentApiAdapters'
 
 export function toAdminItemApiStatus(filter: AdminItemStatusFilter): ApiAdminItemsQuery['status'] {
@@ -24,7 +25,7 @@ export function toAdminItemApiStatus(filter: AdminItemStatusFilter): ApiAdminIte
 function toAdminFoundItem(item: ApiAdminFoundItem) {
   return {
     ...toFoundItemCard(item),
-    registeredAt: item.createdAt,
+    registeredAt: toApiDateTime(item.createdAt),
     claimCount: item.claimCount,
   }
 }
@@ -46,17 +47,17 @@ function toAdminClaim(claim: ApiAdminClaim) {
   return {
     id: String(claim.claimId),
     applicant: { name: claim.student.name, accountId: claim.student.studentId },
-    requestedAt: claim.requestedAt,
+    requestedAt: toApiDateTime(claim.requestedAt),
     status: claim.status,
     ownershipProof: claim.ownershipEvidence,
     linkedLostItemId: lostItem ? String(lostItem.lostItemId) : null,
     linkedLostItem: lostItem ? {
       id: String(lostItem.lostItemId),
       name: lostItem.itemName,
-      lostAt: lostItem.lostAt,
+      lostAt: toApiDateTime(lostItem.lostAt),
       building: lostItem.buildingName,
     } : null,
-    processedAt: claim.processedAt,
+    processedAt: claim.processedAt ? toApiDateTime(claim.processedAt) : null,
   }
 }
 
@@ -69,7 +70,17 @@ export function toAdminClaimGroup(group: ApiAdminClaimGroup) {
   }
 }
 
-export function toAdminClaimApproval(result: ApiAdminClaimApproval): Extract<AdminClaimApprovalResult, { status: 'approved' }> {
+function isResourceId(value: unknown) {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+export function toAdminClaimApproval(result: ApiAdminClaimApproval, expectedId: number): Extract<AdminClaimApprovalResult, { status: 'approved' }> {
+  if (result?.claimId !== expectedId || result.claimStatus !== 'APPROVED' || result.itemStatus !== 'AWAITING_PICKUP'
+    || result.handover?.status !== 'WAITING' || !isResourceId(result.handover.handoverId)
+    || !Array.isArray(result.rejectedClaimIds) || !result.rejectedClaimIds.every(isResourceId)
+    || (result.closedLostItemId !== null && !isResourceId(result.closedLostItemId))) {
+    throw new TypeError('주인 확정 응답을 확인할 수 없습니다.')
+  }
   return {
     status: 'approved',
     claimId: String(result.claimId),
@@ -81,7 +92,11 @@ export function toAdminClaimApproval(result: ApiAdminClaimApproval): Extract<Adm
   }
 }
 
-export function toAdminClaimRejection(result: ApiAdminClaimRejection): Extract<AdminClaimRejectionResult, { status: 'rejected' }> {
+export function toAdminClaimRejection(result: ApiAdminClaimRejection, expectedId: number): Extract<AdminClaimRejectionResult, { status: 'rejected' }> {
+  if (result?.claimId !== expectedId || result.claimStatus !== 'REJECTED'
+    || (result.itemStatus !== 'CLAIM_REQUESTED' && result.itemStatus !== 'STORED')) {
+    throw new TypeError('신청 거절 응답을 확인할 수 없습니다.')
+  }
   return { ...result, status: 'rejected', claimId: String(result.claimId) }
 }
 
@@ -105,15 +120,15 @@ export function toAdminHandover(handover: ApiAdminHandover) {
       id: String(claim.claimId),
       applicantName: handover.ownerName,
       status: claim.status,
-      confirmedAt: claim.approvedAt,
+      confirmedAt: toApiDateTime(claim.approvedAt),
     },
     finderName: handover.finderName,
     buildingId: building ? String(building.buildingId) : undefined,
     buildingName: building?.name,
-    finderReadyUntil: handover.finderReadyUntil,
-    ownerReadyUntil: handover.ownerReadyUntil,
-    placeSetAt: handover.placeSetAt ?? undefined,
-    completedAt: handover.completedAt ?? undefined,
+    finderReadyUntil: handover.finderReadyUntil ? toApiDateTime(handover.finderReadyUntil) : null,
+    ownerReadyUntil: handover.ownerReadyUntil ? toApiDateTime(handover.ownerReadyUntil) : null,
+    placeSetAt: handover.placeSetAt ? toApiDateTime(handover.placeSetAt) : undefined,
+    completedAt: handover.completedAt ? toApiDateTime(handover.completedAt) : undefined,
   }
 }
 

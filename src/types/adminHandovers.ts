@@ -6,7 +6,8 @@ export type AdminHandoverFilter = 'all' | 'ongoing' | HandoverStatus
 
 export interface AdminHandover {
   handoverId: string
-  item: AdminFoundItem
+  item: Pick<AdminFoundItem, 'id' | 'name' | 'image' | 'status'> & Partial<Omit<AdminFoundItem, 'id' | 'name' | 'image' | 'status'>>
+  finderName?: string
   claim: {
     id: string
     applicantName: string
@@ -24,6 +25,8 @@ export interface AdminHandover {
 }
 
 export interface AdminHandoversQuery {
+  from?: string
+  to?: string
   filter: AdminHandoverFilter
   foundItemId?: string
   handoverId?: string
