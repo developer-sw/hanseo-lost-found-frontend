@@ -67,12 +67,12 @@ export function NotificationList() {
         </button>
       </div>
       {countFailed && <p className="notification-feedback" role="status">
-        {unread === undefined ? '읽지 않은 수를 확인하지 못했습니다.' : '마지막으로 확인한 읽지 않은 수입니다.'} <button type="button" onClick={session.refresh}>다시 시도</button>
+        {unread === undefined ? '읽지 않은 수를 확인하지 못했습니다.' : '마지막으로 확인한 읽지 않은 수입니다.'} <button className="secondary-link" type="button" onClick={session.refresh}>다시 시도</button>
       </p>}
       {listFailed && <p className="notification-feedback" role="status">
-        {items ? '마지막으로 확인한 알림을 표시합니다.' : '알림을 불러오지 못했습니다.'} <button type="button" onClick={session.refresh}>목록 다시 시도</button>
+        {items ? '마지막으로 확인한 알림을 표시합니다.' : '알림을 불러오지 못했습니다.'} <button className="secondary-link" type="button" onClick={session.refresh}>목록 다시 시도</button>
       </p>}
-      {writeError && <p className="notification-feedback" role="alert">{writeError.message} <button type="button" onClick={session.refresh}>상태 다시 확인</button></p>}
+      {writeError && <p className="notification-feedback" role="alert">{writeError.message} <button className="secondary-link" type="button" onClick={session.refresh}>상태 다시 확인</button></p>}
       {state.updatedCount !== undefined && <p className="notification-feedback" role="status">{state.updatedCount}건을 읽음 처리했습니다.</p>}
       <div className="notification-list-body">
         {items?.length ? <ul className="notification-list" aria-label="최근 알림">

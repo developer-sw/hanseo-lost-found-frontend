@@ -50,12 +50,13 @@ export function NotificationBell({ current }: { current: boolean }) {
     narrow.addEventListener('change', show)
     document.addEventListener('pointerdown', outside)
     document.addEventListener('focusin', focusOutside)
-    dialog.addEventListener('keydown', escape)
+    // A successful retry removes the focused button from the non-modal desktop dialog.
+    document.addEventListener('keydown', escape)
     return () => {
       narrow.removeEventListener('change', show)
       document.removeEventListener('pointerdown', outside)
       document.removeEventListener('focusin', focusOutside)
-      dialog.removeEventListener('keydown', escape)
+      document.removeEventListener('keydown', escape)
       dialog.close()
     }
   }, [open])

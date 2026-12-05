@@ -117,6 +117,36 @@ test('조회 오류는 마지막 정상 개수를 유지하며 정상 0건과 �
   assert.equal(session.snapshot().countFailed, false)
 })
 
+test('패널 재시도는 목록과 개수의 오류를 각 응답이 복구될 때 해제한다', async t => {
+  const countRetry = Promise.withResolvers()
+  const listRetry = Promise.withResolvers()
+  const offline = async () => { throw new ApiError('server-error', 'offline') }
+  const api = mock({ getUnreadCount: offline, list: offline })
+  const session = new Session(api)
+  t.after(session.start(true))
+  t.after(session.observeList())
+  await settle()
+  assert.equal(session.snapshot().countFailed, true)
+  assert.equal(session.snapshot().listFailed, true)
+
+  const count = t.mock.method(api, 'getUnreadCount', () => countRetry.promise)
+  const list = t.mock.method(api, 'list', () => listRetry.promise)
+  session.refresh()
+  session.refresh()
+  assert.equal(count.mock.callCount(), 1)
+  assert.equal(list.mock.callCount(), 1)
+
+  listRetry.resolve([item(12)])
+  await settle()
+  assert.equal(session.snapshot().listFailed, false)
+  assert.equal(session.snapshot().items[0].id, '12')
+  assert.equal(session.snapshot().countFailed, true)
+  countRetry.resolve({ unreadCount: 1 })
+  await settle()
+  assert.equal(session.snapshot().countFailed, false)
+  assert.equal(session.snapshot().unread, 1)
+})
+
 test('개별 읽음 요청은 한 번 보내고 먼저 시작한 GET으로 읽음과 개수를 되돌리지 않는다', async t => {
   const count = Promise.withResolvers(), list = Promise.withResolvers(), write = Promise.withResolvers()
   let oldCount = 0, oldList = 0, writes = 0, oldSignal

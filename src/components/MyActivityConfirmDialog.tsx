@@ -9,13 +9,14 @@ const actionCopy = {
   'cancel-claim': { question: '수령 신청을 취소하시겠습니까?', confirm: '신청 취소 확인' },
 }
 
-export function MyActivityConfirmDialog({ action, demo, onConfirm, onClose, onUpdated, onRefresh }: {
+export function MyActivityConfirmDialog({ action, demo, onConfirm, onClose, onUpdated, onRefresh, refreshFeedback }: {
   action: MyActivityAction
   demo: boolean
   onConfirm: () => Promise<MyActivityMutationResult>
   onClose: () => void
   onUpdated: () => void
   onRefresh?: () => void
+  refreshFeedback?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const dismiss = useRef<HTMLButtonElement>(null)
@@ -73,10 +74,16 @@ export function MyActivityConfirmDialog({ action, demo, onConfirm, onClose, onUp
       <p id="my-activity-confirm-item" className="my-activity-confirm__item">{action.name}</p>
       {action.kind === 'cancel-claim' && <p>수령 신청을 취소하면 동일한 습득물에 다시 신청할 수 없습니다.</p>}
       {action.kind === 'close-lost' && <p>종료하면 이 신고를 수정하거나 삭제할 수 없습니다. 연결된 수령 신청은 유지됩니다.</p>}
-      <div className="my-activity-confirm__feedback" role="status">{feedback && <p>{feedback}</p>}</div>
+      <div className="my-activity-confirm__feedback" role="status">
+        {feedback && <p>{feedback}</p>}
+        {refreshFeedback && <p>{refreshFeedback}</p>}
+      </div>
       <div className="my-activity-confirm__actions">
         <button className="secondary-link" ref={dismiss} type="button" disabled={busy} onClick={() => dialog.current?.close()}>{feedback ? '닫기' : '돌아가기'}</button>
-        {feedback && onRefresh && <button className="secondary-link" ref={confirm} type="button" onClick={onRefresh}>목록 다시 조회</button>}
+        {feedback && onRefresh && <button className="secondary-link" ref={confirm} type="button" onClick={() => {
+          dismiss.current?.focus()
+          onRefresh()
+        }}>{refreshFeedback ? '다시 시도' : '목록 다시 조회'}</button>}
         {!feedback && (
           <button className="primary-link my-activity-confirm__confirm" ref={confirm} type="button" disabled={busy} onClick={() => void applyAction()}>
             {busy ? '처리 중…' : confirmLabel}

@@ -153,8 +153,7 @@
   white-space: pre-line;
 }
 
-.notification-row__actions :is(a, button),
-.notification-feedback button {
+.notification-row__actions :is(a, button) {
   display: inline-flex;
   align-items: center;
   gap: .25rem;
@@ -187,6 +186,13 @@
 .notification-feedback[role='alert'] {
   background: #fff3f1;
   color: #8b3329;
+}
+
+.notification-feedback:has(button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem .75rem;
 }
 
 .notification-empty {

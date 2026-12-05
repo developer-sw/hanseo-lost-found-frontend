@@ -4,9 +4,13 @@
 
 한서대학교 로고와 공식 캐릭터 **한비**를 활용해 흰색·녹색 중심의 PC/모바일 화면을 구성했습니다.
 
-> **개발 현황 · I9 학생 알림 최종 검토**
+> **개발 현황 · I10-2 병합본 검증**
 >
-> 기본 설정에서는 학생 S1~S10과 관리자 A1~A4를 독립 데모로 시연할 수 있습니다. 실제 API 모드에서는 Spring Boot로 인증하고 습득물을 조회합니다. 학생은 신고·매칭·수령 신청을 이용하고, 관리자가 주인을 확정하면 두 당사자가 전달 장소와 준비 상태를 공유하고 수령을 완료할 수 있습니다. [API v1.9 연동 기록](docs/api-v1.9-integration.md)
+> 학생 S1~S10과 관리자 A1~A4의 화면 및 API v1.10 연동을 완료했습니다. 기본 설정은 독립 데모입니다. 실제 API 모드에서는 학생이 로그인해 신고·검색·매칭·수령 신청을 이용하고, 관리자가 주인을 확정하면 두 당사자가 전달 장소와 준비 상태를 공유한 뒤 수령을 완료합니다. [API 연동 이력](docs/api-v1.9-integration.md)
+>
+> 병합된 백엔드 v1.10 `9cd087b`와 현재 프론트엔드로 독립 MySQL에서 발표 시나리오 8/8, 강제 롤백 2/2, S9의 취소 충돌 후 목록·집계 자동 갱신을 확인했습니다. 프론트엔드 71/71, 백엔드 160/160(기존 143개와 MySQL 전용 17개)이 통과했습니다. 공유 발표 환경은 **BLOCKED**, 실제 iPhone Safari와 캠퍼스 GPS는 **NOT RUN**입니다. [I10-2 결과](docs/i10-2-final-verification.md) · [발표 실행 순서](docs/i10-rehearsal.md) · [iPhone Safari 실기기 점검표](docs/i10-iphone.md)
+
+최초 I10에서 프론트엔드 63/63, 백엔드 143/143 및 H2·독립 MySQL의 시연 조건 8개가 통과했으며, 승인·취소 경합에서 이중 성공이 3회 발생했습니다. I10-1 수정 브랜치에서는 같은 신청의 승인·취소 130쌍에서 매번 한 요청만 성공했습니다. [최초 검증](docs/i10-verification.md) · [I10-1 재검증 및 S9 보완](docs/i10-1-mysql-concurrency.md)
 
 ## 1. 주요 기능 및 구현 범위
 
@@ -53,11 +57,14 @@ S10 전달: 양측 '지금 이동 가능' → 동일한 교내 건물 추천 →
 
 | 도메인 | 주요 상태 |
 | --- | --- |
+| 분실 신고 (`LOST_ITEM`) | `OPEN` → `CLOSED` |
 | 습득물 (`FOUND_ITEM`) | `STORED` → `CLAIM_REQUESTED` → `AWAITING_PICKUP` → `CLAIMED` |
 | 수령 신청 (`CLAIM_REQUEST`) | `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`, `COMPLETED` |
 | 전달 (`HANDOVER`) | `WAITING` → `PLACE_SET` → `DONE` |
 
-한 습득물에 여러 명이 신청할 수 있지만, **최종 주인은 한 명**입니다. 백엔드는 습득물과 전달 건에 잠금을 걸고 승인·수령완료에 따른 상태 변경을 트랜잭션으로 처리합니다.
+한 습득물에는 여러 학생이 신청할 수 있습니다. 주인 한 명을 확정하면 다른 대기 신청은 거절되고, 승인된 신청에 연결된 분실 신고는 종료됩니다. 서버는 신청·승인·전달 단계마다 대상 학생에게 알림을 생성합니다. 열려 있는 학생 화면은 알림과 전달 상태를 주기적으로 조회합니다.
+
+브라우저의 화면·폼 → 공통 API 클라이언트와 DTO 변환 → 같은 출처의 Vite 개발 프록시(`/api`, `/uploads`) → Spring Boot → MySQL 및 업로드 디렉터리 순으로 요청이 전달됩니다. 사용자와 역할은 서버 세션으로 확인합니다. 서버가 반환한 매칭 순위, 신청 상태, 보행 시간과 집계를 화면에 표시합니다.
 
 ## 3. 기술 스택
 
@@ -69,6 +76,8 @@ S10 전달: 양측 '지금 이동 가능' → 동일한 교내 건물 추천 →
 ## 4. 로컬 실행
 
 **권장 환경:** Node.js 24 LTS, npm
+
+S9 화면 회귀 테스트는 jsdom을 사용합니다. Node.js 24 계열에서는 24.15.0 이상에서 실행해 주세요.
 
 ```bash
 git clone https://github.com/developer-sw/hanseo-lost-found-frontend.git
@@ -84,24 +93,24 @@ npm run dev
 | `npm run dev` | Vite 개발 서버 실행 |
 | `npm run build` | TypeScript 빌드 검사 및 `dist/` 생성 |
 | `npm run lint` | Oxlint 정적 검사 |
-| `npm test` | 인증, 습득물 조회·등록, 매칭, 학생 신고·신청 관리, 관리자 심사·전달 조회 계약 검사 |
+| `npm test` | 인증, 습득물 조회·등록, 매칭, 학생 신고·신청 관리, 관리자 심사, 전달·알림 폴링 및 상태 복구 검사 |
 | `npm run preview` | 빌드 결과 로컬 미리보기 |
 
 ### 개발용 백엔드 연결
 
-기본 `npm run dev`는 독립 데모를 실행합니다. 실제 인증, 습득물 조회, 분실 신고 및 자동 매칭을 사용하려면 루트의 `.env.local`에 다음 설정을 넣고 Vite를 다시 시작합니다.
+별도 환경 설정이 없으면 `npm run dev`는 독립 데모를 실행합니다. 한 노트북에서 프론트엔드와 백엔드를 함께 시연할 때는 루트의 `.env.local`에 다음 설정을 넣고 Vite를 다시 시작합니다.
 
 ```dotenv
 VITE_DATA_MODE=api
 ENABLE_DEV_API_PROXY=true
-DEV_API_PROXY_TARGET=https://urgency-shininess-those.ngrok-free.dev
+DEV_API_PROXY_TARGET=http://localhost:8080
 VITE_API_BASE_URL=
 VITE_HANDOVER_LOCATION_MODE=building
 ```
 
-같은 노트북에서 Spring Boot를 실행하면 `DEV_API_PROXY_TARGET=http://localhost:8080`을 사용합니다. `VITE_HANDOVER_LOCATION_MODE=building`은 서버의 `app.demo-mode=true`와 함께 사용합니다. 실제 GPS를 쓰려면 이 값을 `gps`로 바꾸거나 생략하고 Vite를 다시 시작합니다. 독립 데모로 돌아가려면 `VITE_DATA_MODE=demo`로 변경하고 재시작합니다. `ENABLE_DEV_API_PROXY`는 개발 요청을 전달할지만 결정합니다. [개발 프록시 설정](docs/api-v1.9-integration.md#개발-프록시)
+팀원의 원격 서버가 실행 중이면 `DEV_API_PROXY_TARGET=https://urgency-shininess-those.ngrok-free.dev`로 바꿀 수 있습니다. `VITE_HANDOVER_LOCATION_MODE=building`은 서버의 `app.demo-mode=true`와 함께 사용합니다. GPS에는 `gps`, 독립 데모에는 `VITE_DATA_MODE=demo`를 사용합니다. 환경을 바꾸면 Vite를 재시작합니다. 개발 프록시는 `npm run dev`에서 사용하며, 미리보기·정적 배포 환경에는 별도의 API 경로 구성이 필요합니다. [개발 프록시 설정](docs/api-v1.9-integration.md#개발-프록시)
 
-실제 모드에서 홈과 이용 안내는 공개됩니다. 습득물 목록·상세는 학생과 관리자, 신고·내역·전달은 학생, 관리자 업무 화면은 관리자 계정으로 들어갑니다. 계정 메뉴에서 사용자 정보를 확인하고 로그아웃할 수 있습니다. 새로고침 시 `/api/auth/me`로 역할을 복원하며 업무 API 연결 전까지는 해당 화면에 연동 예정 안내를 표시합니다.
+실제 모드에서 홈과 이용 안내는 공개됩니다. 습득물 목록·상세는 학생과 관리자, 신고·내역·알림은 학생, 전달은 해당 당사자, 관리자 업무 화면은 관리자 계정으로 들어갑니다. 계정 메뉴에서 사용자 정보를 확인하고 로그아웃할 수 있습니다. 새로고침 시 `/api/auth/me`로 역할을 복원하고 해당 화면의 업무 데이터를 조회합니다.
 
 ### ngrok 임시 외부 공유 (개발·시연용)
 
@@ -144,11 +153,13 @@ ngrok http 5173 --url https://implement-tableware-staunch.ngrok-free.dev
 | 습득물 상세 | `/found/:id` |
 | 신고·등록 유형 선택 | `/report` |
 | 분실물 신고 | `/report/lost` |
+| 내 분실 신고 자동 매칭 | `/report/lost/:lostItemId/matches` |
 | 자동 매칭 데모 | `/report/lost/matches/demo` |
 | 습득물 등록 | `/report/found` |
 | 로그인 / 학생 회원가입 | `/account` / `/account/signup` |
 | 내 신고·신청 | `/my` |
 | 내 습득 신고 / 내 수령 신청 | `/my?tab=found` / `/my?tab=claims` |
+| 학생 알림 | `/account?tab=notifications` |
 | 전달 진행 운영 경로 | `/handover/:handoverId` |
 | **S10 전달 시연 (개발 모드)** | **`/handover/demo`** |
 | 이용 안내 | `/guide` |
@@ -195,7 +206,7 @@ PC 상단 메뉴는 **홈 · 습득물 찾기 · 신고·등록 · 내 신고·�
 | API · `VITE_HANDOVER_LOCATION_MODE=building` | 로그인한 당사자가 서버에서 선택을 허용한 현재 건물 선택 | 실제 DB에 준비 상태를 저장하고 서버가 건물을 추천 |
 | API · `VITE_HANDOVER_LOCATION_MODE=gps` (기본) | HTTPS 또는 localhost에서 ‘지금 이동 가능’과 위치 사용 확인 | 브라우저가 한 번 확인한 좌표를 서버에 전송 |
 
-학생으로 로그인하면 진행 중인 전달이 홈·검색·상세·신고·마이페이지의 공통 영역에 나타납니다. 여러 건이면 물품별로 펼치거나 전달 상세를 선택합니다. 패널을 접어도 활성 탭에서 약 5초마다 상태를 확인합니다. 새로 승인된 건은 페이지 진입, 포커스 복귀 또는 새로고침 시 발견합니다. 처음부터 진행 건이 없는 화면을 계속 보고 있다면 페이지를 새로고침해 주세요.
+학생으로 로그인하면 진행 중인 전달이 홈·검색·상세·신고·마이페이지의 공통 영역에 나타납니다. 여러 건이면 물품별로 펼치거나 전달 상세를 선택합니다. 활성 탭에서는 패널을 접어도 진행 중인 전달을 약 5초마다 조회합니다. 페이지에 계속 머물러도 30초 알림 조회가 성공하면 읽지 않은 수의 변동과 관계없이 신규 전달을 확인합니다. 완료가 확인된 건의 상세 폴링은 종료됩니다.
 
 30분 준비 시간은 서버 시각을 기준으로 표시합니다. 대기 중에는 본인만 이동 가능을 해제하고, 장소 확정 후 다시 정하기는 두 사람과 장소를 함께 초기화합니다. 보행 그래프의 양측 도보 시간은 분 단위로 올림하며, 직선거리 추천에는 건물만 표시합니다. 주인은 장소 확정 전에도 직접 물품을 받았다면 완료할 수 있습니다. 완료된 전달은 마이페이지에서 다시 열 수 있습니다.
 
@@ -219,9 +230,9 @@ public/
 
 S10은 `src/components/StudentHandoverLayout.tsx`와 `src/services/handoverSession.ts`에서 공통 패널과 전달별 요청을 관리합니다. 관련 파일은 `src/pages/HandoverDemoPage.tsx`, `HandoverPage.tsx`, `src/components/HandoverPanel.tsx`, `src/hooks/useHandover.ts`, `src/data/demoHandovers.ts`, `src/services/handovers.ts`, `src/services/handoverLocation.ts`, `src/types/handover.ts`입니다.
 
-## 8. 백엔드와 화면별 연동
+## 8. 백엔드와 화면별 연동 이력
 
-팀 백엔드는 Spring Boot 3.5.16, Spring Data JPA, MySQL을 사용하며 일반 API 44개와 관리자 시연 초기화 API 1개를 제공합니다. [백엔드 저장소](https://github.com/benerd03/HS-Lost-Find-Back) · [API 명세](https://github.com/benerd03/HS-Lost-Find-Back/blob/main/API_SPEC.md)
+팀 백엔드는 Spring Boot 3.5.16, Spring Data JPA, MySQL을 사용합니다. API v1.9의 45개 경로 중 화면에서 호출하는 API는 41개입니다. 보행 그래프 운영 3개와 시연 초기화 1개는 운영 도구에서 사용합니다. 아래 기록의 테스트 수와 미검증 항목은 각 단계 완료 시점 기준입니다. [백엔드 저장소](https://github.com/benerd03/HS-Lost-Find-Back) · [현재 API 대조표](docs/i10-api.md)
 
 - I2는 브라우저가 관리하는 HttpOnly `JSESSIONID`로 계정을 확인합니다. 실제 시연 계정 네 개로 로그인·새로고침·역할 제한·로그아웃을 확인했고, 신규 가입과 세션 만료는 모의 응답으로 검증했습니다.
 - I3은 홈의 최근 습득물·진행 요약, 검색 필터·페이지 이동, 상세 사진·신청 가능 상태를 실제 조회에 연결합니다. 최근 3건은 등록순이며 카드의 ‘습득 일시’는 물건을 주운 시각입니다. 공유 서버에서 관리자 목록 14건 중 수령완료 1건을 제외한 13건이 학생 검색에 표시되는 것을 확인했습니다. [I3 실행 및 검증 기록](docs/api-v1.9-integration.md#i3--홈-습득물-검색s6-상세s7-조회)
@@ -231,7 +242,7 @@ S10은 `src/components/StudentHandoverLayout.tsx`와 `src/services/handoverSessi
 - I7은 관리자 업무 API 9개를 연결했습니다. 격리 Spring Boot·H2에서 A2 페이지네이션, 복수 신청 승인·자동 거절, 전달 생성 및 동시 처리 충돌을 검증했습니다. S5에 올린 사진을 A2·A3·A4와 학생 마이페이지에서 확인했고, A3에서 1,000자 증빙을 다른 신청과 비교할 수 있습니다. 프론트엔드 테스트 37건과 격리 백엔드 관리자 테스트 10건이 통과했습니다. [I7 검증 기록](docs/api-v1.9-integration.md#i7--관리자-업무a1a4)
 - I8은 전달 API 5개와 건물 조회를 연결했습니다. 격리 서버는 학군단(ROTC)을 추천했고 주인 125초·습득자 129초는 화면에 각각 약 3분으로 표시됐습니다. 양측 수령완료 동기화와 통신 장애 복구를 확인했으며, 프론트엔드 52건과 백엔드 전달·보행 그래프 테스트 43건이 통과했습니다. [I8 검증 기록](docs/api-v1.9-integration.md#i8-학생-전달-진행과-보행-그래프)
 - I9는 학생 알림 API 4개와 알림 유형 7종을 연결했습니다. 헤더 종 아이콘과 `/account?tab=notifications`에서 같은 알림 상태를 공유합니다. 목록은 최근 30건이고 읽지 않은 수와 ‘모두 읽음’은 서버의 전체 알림을 대상으로 합니다. 개별·전체 읽음 후 목록과 개수를 서버에서 확인합니다. 활성 탭은 30초마다 읽지 않은 수를 확인하며, 개수가 그대로여도 신규 전달을 찾습니다. 최종 검토에서 프론트엔드 62건과 백엔드 알림·전달·관리자 신청 32건이 통과했습니다. [I9 검증 기록](docs/api-v1.9-integration.md#i9-학생-알림)
-- 1분 설정의 격리 서버에서 30초 알림 개수 조회와 5초 전달 상세 조회가 각각 HTTP 세션을 유지하는 것을 확인했습니다. I10에서는 실제 30분 유휴 만료, 공유 MySQL 동시성·강제 롤백, 스마트폰 GPS·세션·키보드·사진 선택을 확인합니다. 사용자 조작 기준 만료와 최대 세션 유지 시간의 필요성은 백엔드와 협의합니다.
+- I9에서는 1분 설정의 격리 서버에서 30초 알림 조회와 5초 전달 상세 조회가 각각 HTTP 세션을 유지하는 것을 확인했습니다. 기본 30분 설정과 실제 DB를 사용한 후속 결과는 [I10 검증 기록](docs/i10-verification.md)에 있습니다.
 - 전체 메서드·경로 비교, 서버 상태 규칙, 시연 대본과 명세의 차이는 [v1.9 연동 문서](docs/api-v1.9-integration.md)에 있습니다.
 
 ## 9. 주요 변경 이력
@@ -250,11 +261,11 @@ S10은 `src/components/StudentHandoverLayout.tsx`와 `src/services/handoverSessi
 
 ## 10. 현재 한계
 
-- 원격 백엔드 로그인·세션 왕복을 검증했습니다. 실제 회원가입의 DB 반영, 30분 유휴 만료 및 발표용 기기·네트워크에서의 인증은 별도 검증 대상입니다.
-- S10의 가상 역할 전환은 독립 개발 데모에서 제공합니다. 실제 API의 건물 선택은 백엔드 시연 설정이 필요합니다. 캠퍼스에서의 실측 GPS와 iPhone HTTPS 위치 권한은 I10 검증 대상입니다.
-- 공유 MySQL과 발표용 업로드 폴더에서의 등록·신청·상태 변경 검증은 팀이 합의한 테스트 데이터로 진행합니다. 스마트폰 키보드, 사진 보관함의 JPEG·PNG 선택과 HEIC 안내는 I10 실기기 검증 항목입니다.
-- 기존 UI 또는 데모가 정상적으로 동작하더라도 실제 데이터의 무결성·권한 보호·운영 준비가 완료되었다는 뜻은 아닙니다.
+- I10-2 확인 시점에 기존 프론트엔드와 백엔드 ngrok 주소는 모두 HTTP 404 `ERR_NGROK_3200`을 반환했습니다. 팀이 지정한 발표용 DB·업로드 경로와 발표망에서 리허설이 남았습니다. [환경별 판정](docs/i10-2-final-verification.md)
+- 도보 시간은 API 명세에 따라 분 단위로 올림합니다. 기준 시연의 주인 125초와 습득자 129초는 양쪽 모두 ‘약 3분’입니다. 백엔드 발표 대본의 ‘약 2분’ 문구는 팀 조정 항목입니다.
+- 병합본의 기본 세션 설정에서 30분 11초 동안 요청이 없으면 401 `SESSION_EXPIRED`였습니다. 같은 시간 동안 30초 알림 조회 또는 5초 전달 조회를 유지한 독립 세션 두 개는 각각 200이었습니다. [I10-2 세션 실측](docs/i10-2-final-verification.md#재실행과-발표-환경)
+- 발표 기기의 Safari 세션, 키보드·사진 보관함, 실제 캠퍼스 GPS, 발표망에서의 두 사람 전달은 실기기 리허설 항목입니다. HTTP 요청 기준 유휴 시간과 사용자 조작 기준 유휴 시간, 최대 세션 유지 시간은 팀과 협의합니다. [점검 및 기록 양식](docs/i10-iphone.md)
 
 ---
 
-이 저장소는 **프론트엔드 코드와 개발용 UI 데모**를 관리합니다. 백엔드, 데이터베이스, 운영 배포는 별도 연동·검증 대상입니다.
+이 저장소는 **프론트엔드 코드, 독립 UI 데모, 통합 검증 기록**을 관리합니다. 서버 구현과 DB 스키마는 백엔드 저장소에서 관리합니다.

@@ -317,6 +317,7 @@ function LiveMyActivity({ tab, createdClaimId, target }: { tab: MyActivityTab; c
   const list = useReadQuery(load, Boolean(student), student, revision, true)
   const summary = useReadQuery(myActivityApi.getSummary, Boolean(student), student, revision, true)
   const [action, setAction] = useState<MyActivityAction | null>(null)
+  const [claimConflict, setClaimConflict] = useState(false)
   const [notice, setNotice] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const trigger = useRef<HTMLElement | null>(null)
@@ -332,6 +333,38 @@ function LiveMyActivity({ tab, createdClaimId, target }: { tab: MyActivityTab; c
   const problem = list.result.status === 'error'
     ? list.result.error instanceof ApiError && list.result.error.status === 403 ? 'forbidden' : 'error'
     : 'loading'
+  const failedReads = [
+    list.result.status === 'error' && '신청 목록',
+    summary.result.status === 'error' && '진행 건수',
+  ].filter(Boolean).join('과 ')
+  const checking = list.result.status === 'loading' || summary.result.status === 'loading'
+  const conflictFeedback = failedReads ? `최신 ${failedReads} 확인에 실패했습니다. 다시 시도해 주세요.`
+    : checking ? '최신 신청 목록과 진행 건수를 확인하고 있습니다.' : '최신 신청 목록과 진행 건수를 확인했습니다.'
+
+  async function confirmAction(current: MyActivityAction) {
+    const result = await mutateActivity(current)
+    if (current.kind === 'cancel-claim' && (result.status === 'not-pending' || result.status === 'conflict')) {
+      setClaimConflict(true)
+      setNotice('')
+      list.retry()
+      summary.retry()
+    }
+    return result
+  }
+
+  function retryFailedReads() {
+    if (list.result.status === 'error') list.retry()
+    if (summary.result.status === 'error') summary.retry()
+  }
+
+  function closeConfirmation() {
+    setAction(null)
+    setClaimConflict(false)
+    requestAnimationFrame(() => {
+      if (trigger.current?.isConnected) trigger.current.focus()
+      else heading.current?.focus()
+    })
+  }
 
   function refresh(message = '') {
     setAction(null)
@@ -376,10 +409,11 @@ function LiveMyActivity({ tab, createdClaimId, target }: { tab: MyActivityTab; c
       {action && <MyActivityConfirmDialog
         action={action}
         demo={false}
-        onConfirm={() => mutateActivity(action)}
-        onClose={() => { setAction(null); trigger.current?.focus() }}
+        onConfirm={() => confirmAction(action)}
+        onClose={closeConfirmation}
         onUpdated={() => refresh(mutationSuccess[action.kind])}
-        onRefresh={() => refresh()}
+        refreshFeedback={claimConflict ? conflictFeedback : undefined}
+        onRefresh={claimConflict ? (failedReads ? retryFailedReads : undefined) : () => refresh()}
       />}
     </main>
   )
