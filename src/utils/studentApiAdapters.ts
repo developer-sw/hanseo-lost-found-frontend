@@ -24,6 +24,7 @@ import type {
   ApiStudentSignupRequest,
 } from '../types/studentApi'
 import { toApiDateTime } from './apiDateTime'
+import { formatSignupPhone } from './authValidation'
 
 type ApiAuthUserView = AuthUser & { department: ApiAuthUser['department'] }
 
@@ -36,7 +37,7 @@ export function toApiLoginRequest(request: LoginRequest): ApiLoginRequest {
 
 export function toApiStudentSignupRequest(request: StudentRegistrationRequest): ApiStudentSignupRequest {
   const { studentId, password, name, department, phoneNumber } = request
-  return { studentId, password, name, department, phone: phoneNumber }
+  return { studentId, password, name, department, phone: formatSignupPhone(phoneNumber) }
 }
 
 export function toAuthUserView(user: ApiAuthUser): ApiAuthUserView {

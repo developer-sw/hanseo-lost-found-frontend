@@ -12,7 +12,7 @@ const fields = [
   { name: 'studentId', label: '학번', autoComplete: 'username' },
   { name: 'name', label: '이름', autoComplete: 'name' },
   { name: 'department', label: '학과' },
-  { name: 'phoneNumber', label: '전화번호', type: 'tel', inputMode: 'tel', autoComplete: 'tel', hint: '예: 010-1234-5678' },
+  { name: 'phoneNumber', label: '전화번호', type: 'tel', inputMode: 'tel', autoComplete: 'tel', hint: '예: 01012345678 (하이픈 생략 가능)' },
   { name: 'password', label: '비밀번호', autoComplete: 'new-password', revealPassword: true },
   { name: 'passwordConfirmation', label: '비밀번호 확인', autoComplete: 'new-password', revealPassword: true },
 ] as const
@@ -102,7 +102,7 @@ export function SignupForm() {
             id={`signup-${name}`}
             name={name}
             {...field}
-            {...(liveAuth && name === 'studentId' && { hint: '숫자 8자리', inputMode: 'numeric' })}
+            {...(liveAuth && name === 'studentId' && { hint: '숫자 9자리', inputMode: 'numeric' })}
             {...(liveAuth && name === 'password' && { hint: '영문과 숫자를 포함한 8~64자' })}
             error={errors[name]}
             onChange={() => handleFieldChange(name)}

@@ -7,6 +7,10 @@ interface LoginFields {
 
 const koreanPhoneNumber = /^(?:010[ -]?\d{4}|(?:02|0(?:1[16789]|[3-6]\d|70))[ -]?\d{3,4})[ -]?\d{4}$/
 
+export function formatSignupPhone(phone: string): string {
+  return phone.trim().replace(/^(010)(\d{4})(\d{4})$/, '$1-$2-$3')
+}
+
 export function validateLogin(
   fields: LoginFields,
   role: AuthRole,
@@ -37,10 +41,12 @@ export function validateSignup(fields: SignupFields, apiMode: boolean): Partial<
 
   if (!fields.password) errors.password = '비밀번호를 입력해 주세요.'
   if (apiMode) {
-    if (fields.studentId && !/^\d{8}$/.test(fields.studentId)) errors.studentId = '학번은 숫자 8자리로 입력해 주세요.'
+    if (fields.studentId && !/^\d{9}$/.test(fields.studentId)) errors.studentId = '학번은 숫자 9자리로 입력해 주세요.'
     if (fields.name.length > 30) errors.name = '이름은 30자 이내로 입력해 주세요.'
     if (fields.department.length > 50) errors.department = '학과는 50자 이내로 입력해 주세요.'
-    if (phoneNumber && !/^010-\d{4}-\d{4}$/.test(phoneNumber)) errors.phoneNumber = '010-0000-0000 형식으로 입력해 주세요.'
+    if (phoneNumber && !/^010-\d{4}-\d{4}$/.test(formatSignupPhone(phoneNumber))) {
+      errors.phoneNumber = '010으로 시작하는 휴대전화 번호 11자리를 입력해 주세요.'
+    }
     if (fields.password && (fields.password.length < 8 || fields.password.length > 64
       || !/[A-Za-z]/.test(fields.password) || !/\d/.test(fields.password))) {
       errors.password = '비밀번호는 영문과 숫자를 포함해 8~64자로 입력해 주세요.'

@@ -46,17 +46,29 @@ after(async () => {
 })
 
 test('가입 입력 규칙, 서버 요청 필드, 201 성공과 중복 학번', async () => {
-  const form = { studentId: user.loginId, name: user.name, department: user.department, phoneNumber: '010-0000-0000',
+  const form = { studentId: '012345678', name: user.name, department: user.department, phoneNumber: '01012345678',
     password: request.password, passwordConfirmation: request.password }
-  assert.deepEqual(validateSignup(form, true), {})
-  const invalid = validateSignup({ ...form, studentId: '1', password: 'x', phoneNumber: '01000000000', name: '', department: '' }, true)
+  for (const studentId of [user.loginId, '0123456789', '01234567A']) {
+    assert.ok(validateSignup({ ...form, studentId }, true).studentId, studentId)
+  }
+  for (const phoneNumber of ['0101234567', '010123456789', '01112345678', '010x12345678']) {
+    assert.ok(validateSignup({ ...form, phoneNumber }, true).phoneNumber, phoneNumber)
+  }
+  const invalid = validateSignup({ ...form, studentId: '1', password: 'x', phoneNumber: '', name: '', department: '' }, true)
   assert.equal(Object.keys(invalid).length, 6)
   handler = (path, options) => {
     assert.equal(path, '/api/auth/signup')
-    assert.deepEqual(Object.keys(JSON.parse(options.body)).sort(), ['department', 'name', 'password', 'phone', 'studentId'])
-    return ok({ studentId: user.loginId }, 201)
+    assert.deepEqual(JSON.parse(options.body), {
+      studentId: form.studentId, name: form.name, department: form.department,
+      password: form.password, phone: '010-1234-5678',
+    })
+    return ok({ studentId: form.studentId }, 201)
   }
-  assert.equal((await authService.registerStudent(form)).status, 'registered')
+  for (const phoneNumber of [form.phoneNumber, '010-1234-5678']) {
+    const values = { ...form, phoneNumber }
+    assert.deepEqual(validateSignup(values, true), {})
+    assert.equal((await authService.registerStudent(values)).status, 'registered')
+  }
   assert.equal(session.getSession().status, 'anonymous')
   handler = () => fail('STUDENT_ID_DUPLICATE', 409)
   assert.equal((await authService.registerStudent(form)).status, 'duplicate-student-id')

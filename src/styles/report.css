@@ -218,6 +218,11 @@
   .report-card { margin-block-start: 0.9rem; }
   .report-fields, .report-review__details { grid-template-columns: minmax(0, 1fr); }
   .report-fields { gap: 1.1rem; }
+  .report-field > input[type='datetime-local'] {
+    appearance: none;
+    inline-size: auto;
+    justify-self: stretch;
+  }
   .report-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
   .report-actions > :is(.secondary-link, .primary-link) { min-inline-size: 0; }
 }
